@@ -110,7 +110,7 @@ import { AcademyLiveToast } from "./AcademyLiveToast";
 import { AcademyLiveChamberModal } from "./AcademyLiveChamberModal";
 import { FacultySmartBoard, LessonPlanItem } from "./FacultySmartBoard";
 import { FacultyAiCopilot } from "./FacultyAiCopilot";
-import academyApi, { LawCourse, TuitionAccessRequest, LiveBatch, FacultyQuestion } from "../../lib/academyApi";
+import academyApi, { LawCourse, TuitionAccessRequest, LiveBatch, FacultyQuestion, clearAcademyStorage } from "../../lib/academyApi";
 
 interface TeacherDashboardProps {
   onSwitchToStudent?: () => void;
@@ -333,15 +333,7 @@ export function TeacherDashboardView({
     }
   };
 
-  const [questionsList, setQuestionsList] = useState<FacultyQuestion[]>(() => {
-    if (typeof window === "undefined") return [];
-    try {
-      const raw = localStorage.getItem("wakheel_faculty_questions_v1");
-      return raw ? JSON.parse(raw) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [questionsList, setQuestionsList] = useState<FacultyQuestion[]>([]);
 
   useEffect(() => {
     academyApi.getMockTestPacks().then((res) => {
@@ -1135,15 +1127,7 @@ export function TeacherDashboardView({
   // ==============================================================
   // CENTRALIZED TUITION REQUESTS & ADMISSIONS STATE
   // ==============================================================
-  const [tuitionRequestsList, setTuitionRequestsList] = useState<TuitionAccessRequest[]>(() => {
-    if (typeof window === "undefined") return [];
-    try {
-      const s = localStorage.getItem("wakheel_faculty_tuition_requests");
-      return s ? JSON.parse(s) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [tuitionRequestsList, setTuitionRequestsList] = useState<TuitionAccessRequest[]>([]);
   const [showTuitionRequestsDrawer, setShowTuitionRequestsDrawer] = useState(false);
   const [tuitionFilter, setTuitionFilter] = useState<"pending" | "approved" | "all">("pending");
   const [isReviewingTuitionId, setIsReviewingTuitionId] = useState<string | null>(null);
@@ -1442,25 +1426,18 @@ export function TeacherDashboardView({
                   <ThemeToggle />
                   <span className="text-[11px] font-medium">Theme</span>
                 </div>
-                {onSignOut ? (
                   <button
-                    onClick={onSignOut}
+                    onClick={() => {
+                      clearAcademyStorage();
+                      if (onSignOut) onSignOut();
+                      else window.location.href = "/academy/auth";
+                    }}
                     className="px-2.5 py-1.5 rounded-lg text-zinc-400 hover:text-rose-400 hover:bg-zinc-900 transition-colors cursor-pointer flex items-center gap-1.5 text-xs font-semibold"
                     title="Sign Out"
                   >
                     <LogOut className="w-3.5 h-3.5" />
                     <span>Exit</span>
                   </button>
-                ) : (
-                  <button
-                    onClick={() => {}}
-                    className="px-2.5 py-1.5 rounded-lg text-zinc-400 hover:text-rose-400 hover:bg-zinc-900 transition-colors cursor-pointer flex items-center gap-1.5 text-xs font-semibold"
-                    title="Log out"
-                  >
-                    <LogOut className="w-3.5 h-3.5" />
-                    <span>Log out</span>
-                  </button>
-                )}
               </div>
             </div>
           </div>

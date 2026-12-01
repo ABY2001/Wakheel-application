@@ -161,6 +161,20 @@ export interface LiveBatch {
 export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:5001/api";
 
+export function clearAcademyStorage(): void {
+  if (typeof window === "undefined") return;
+  try {
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && (k.startsWith("wakheel_") || k === "token" || k === "user")) {
+        keysToRemove.push(k);
+      }
+    }
+    keysToRemove.forEach((k) => localStorage.removeItem(k));
+  } catch {}
+}
+
 const getAuthToken = (): string => {
   if (typeof window === "undefined") return "dev_student";
   const storedToken =
@@ -807,36 +821,9 @@ export const academyApi = {
         body: JSON.stringify(data),
       });
       if (!res.ok) throw new Error(`HTTP error ${res.status}`);
-      const json = await res.json();
-      if (typeof window !== "undefined" && json.request) {
-        try {
-          localStorage.setItem("wakheel_tuition_request", JSON.stringify(json.request));
-          localStorage.setItem("wakheel_tuition_status", json.request.status);
-        } catch {}
-      }
-      return json;
+      return await res.json();
     } catch (e: any) {
-      console.warn("academyApi.requestTuitionAccess offline/fallback:", e);
-      if (typeof window !== "undefined") {
-        const fallbackReq: TuitionAccessRequest = {
-          id: `tuition_req_${Date.now()}`,
-          studentName: data.studentName || "Wakheel Law Scholar",
-          studentEmail: data.studentEmail || "scholar@wakheel.law",
-          studentCode: data.studentCode || "STU-4KMAC5",
-          targetExam: data.targetExam || "CLAT 2027 (NLUs)",
-          reason: data.reason || "Intensive chamber coaching and mock courtroom mentorship",
-          status: "pending",
-          requestedAt: new Date().toISOString(),
-        };
-        try {
-          localStorage.setItem("wakheel_tuition_request", JSON.stringify(fallbackReq));
-          localStorage.setItem("wakheel_tuition_status", "pending");
-          const s = localStorage.getItem("wakheel_faculty_tuition_requests");
-          const list = s ? JSON.parse(s) : [];
-          localStorage.setItem("wakheel_faculty_tuition_requests", JSON.stringify([fallbackReq, ...list]));
-        } catch {}
-        return { success: true, request: fallbackReq };
-      }
+      console.warn("academyApi.requestTuitionAccess error:", e);
       return { success: false, message: e.message };
     }
   },
@@ -854,19 +841,7 @@ export const academyApi = {
       if (!res.ok) throw new Error(`HTTP error ${res.status}`);
       return await res.json();
     } catch (e) {
-      console.warn("academyApi.getTuitionRequests offline/fallback:", e);
-      if (typeof window !== "undefined") {
-        try {
-          const s = localStorage.getItem("wakheel_faculty_tuition_requests");
-          if (s) {
-            let list = JSON.parse(s);
-            if (params?.status && params.status !== "all") {
-              list = list.filter((r: any) => r.status === params.status);
-            }
-            return { success: true, requests: list, count: list.length };
-          }
-        } catch {}
-      }
+      console.warn("academyApi.getTuitionRequests error:", e);
       return { success: false, requests: [] };
     }
   },
@@ -884,19 +859,7 @@ export const academyApi = {
       if (!res.ok) throw new Error(`HTTP error ${res.status}`);
       return await res.json();
     } catch (e) {
-      console.warn("academyApi.getTuitionStatus offline/fallback:", e);
-      if (typeof window !== "undefined") {
-        try {
-          const savedStatus = localStorage.getItem("wakheel_tuition_status") || "none";
-          const savedReq = localStorage.getItem("wakheel_tuition_request");
-          return {
-            success: true,
-            isApproved: savedStatus === "approved",
-            status: savedStatus,
-            request: savedReq ? JSON.parse(savedReq) : null,
-          };
-        } catch {}
-      }
+      console.warn("academyApi.getTuitionStatus error:", e);
       return { success: false, isApproved: false, status: "none", request: null };
     }
   },
@@ -919,39 +882,9 @@ export const academyApi = {
         body: JSON.stringify(data),
       });
       if (!res.ok) throw new Error(`HTTP error ${res.status}`);
-      const json = await res.json();
-      if (typeof window !== "undefined") {
-        try {
-          const s = localStorage.getItem("wakheel_faculty_tuition_requests");
-          if (s) {
-            const list = JSON.parse(s).map((r: any) =>
-              r.id === id ? { ...r, status: data.status, reviewedAt: new Date().toISOString() } : r
-            );
-            localStorage.setItem("wakheel_faculty_tuition_requests", JSON.stringify(list));
-          }
-          if (data.status === "approved") {
-            localStorage.setItem("wakheel_tuition_status", "approved");
-          }
-        } catch {}
-      }
-      return json;
+      return await res.json();
     } catch (e: any) {
-      console.warn("academyApi.reviewTuitionRequest offline/fallback:", e);
-      if (typeof window !== "undefined") {
-        try {
-          const s = localStorage.getItem("wakheel_faculty_tuition_requests");
-          if (s) {
-            const list = JSON.parse(s).map((r: any) =>
-              r.id === id ? { ...r, status: data.status, reviewedAt: new Date().toISOString() } : r
-            );
-            localStorage.setItem("wakheel_faculty_tuition_requests", JSON.stringify(list));
-          }
-          if (data.status === "approved") {
-            localStorage.setItem("wakheel_tuition_status", "approved");
-          }
-          return { success: true };
-        } catch {}
-      }
+      console.warn("academyApi.reviewTuitionRequest error:", e);
       return { success: false, message: e.message };
     }
   },
@@ -1168,24 +1101,9 @@ export const academyApi = {
         headers: { Authorization: `Bearer ${getAuthToken()}` },
       });
       if (!res.ok) throw new Error(`HTTP error ${res.status}`);
-      const json = await res.json();
-      if (typeof window !== "undefined" && Array.isArray(json.users)) {
-        try {
-          localStorage.setItem("wakheel_admin_users", JSON.stringify(json.users));
-        } catch {}
-      }
-      return json;
+      return await res.json();
     } catch (e) {
-      console.warn("academyApi.getAdminUsers offline/fallback:", e);
-      if (typeof window !== "undefined") {
-        try {
-          const s = localStorage.getItem("wakheel_admin_users");
-          if (s) {
-            const users = JSON.parse(s);
-            return { success: true, users, count: users.length };
-          }
-        } catch {}
-      }
+      console.warn("academyApi.getAdminUsers error:", e);
       return { success: false, users: [] };
     }
   },
@@ -1272,21 +1190,9 @@ export const academyApi = {
         headers: { Authorization: `Bearer ${getAuthToken()}` },
       });
       if (!res.ok) throw new Error(`HTTP error ${res.status}`);
-      const json = await res.json();
-      if (typeof window !== "undefined" && Array.isArray(json.questions)) {
-        try {
-          localStorage.setItem("wakheel_faculty_questions_v1", JSON.stringify(json.questions));
-        } catch {}
-      }
-      return json;
+      return await res.json();
     } catch (e) {
-      console.warn("academyApi.getQuestions offline/fallback:", e);
-      if (typeof window !== "undefined") {
-        try {
-          const s = localStorage.getItem("wakheel_faculty_questions_v1");
-          if (s) return { success: true, questions: JSON.parse(s) };
-        } catch {}
-      }
+      console.warn("academyApi.getQuestions error:", e);
       return { success: false, questions: [] };
     }
   },

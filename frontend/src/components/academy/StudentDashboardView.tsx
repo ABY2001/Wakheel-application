@@ -159,6 +159,7 @@ import academyApi, {
   MockLeaderboardEntry,
   LiveBatch,
   FacultyQuestion,
+  clearAcademyStorage,
 } from "../../lib/academyApi";
 
 interface StudentDashboardProps {
@@ -952,14 +953,8 @@ export function StudentDashboardView({
     onEvent: (event) => {
       if (event.type === "ACADEMY_TUITION_APPROVED") {
         setTuitionStatus("approved");
-        try {
-          localStorage.setItem("wakheel_tuition_status", "approved");
-        } catch {}
       } else if (event.type === "ACADEMY_TUITION_REJECTED") {
         setTuitionStatus("rejected");
-        try {
-          localStorage.setItem("wakheel_tuition_status", "rejected");
-        } catch {}
       }
     },
   });
@@ -1105,24 +1100,9 @@ export function StudentDashboardView({
   ]);
   const [floatingLoading, setFloatingLoading] = useState(false);
 
-  // 2. Centralized Tuition Access & Chamber State
-  const [tuitionStatus, setTuitionStatus] = useState<"none" | "pending" | "approved" | "rejected">(() => {
-    if (typeof window === "undefined") return "none";
-    try {
-      return (localStorage.getItem("wakheel_tuition_status") as any) || "none";
-    } catch {
-      return "none";
-    }
-  });
-  const [tuitionRequestData, setTuitionRequestData] = useState<TuitionAccessRequest | null>(() => {
-    if (typeof window === "undefined") return null;
-    try {
-      const s = localStorage.getItem("wakheel_tuition_request");
-      return s ? JSON.parse(s) : null;
-    } catch {
-      return null;
-    }
-  });
+  // 2. Centralized Tuition Access & Chamber State (Server-verified in memory)
+  const [tuitionStatus, setTuitionStatus] = useState<"none" | "pending" | "approved" | "rejected">("none");
+  const [tuitionRequestData, setTuitionRequestData] = useState<TuitionAccessRequest | null>(null);
   const [showTuitionModal, setShowTuitionModal] = useState(false);
   const [tuitionName, setTuitionName] = useState("Advithya Sharma");
   const [tuitionEmail, setTuitionEmail] = useState("advithya.sharma@nls.ac.in");
@@ -3815,16 +3795,18 @@ export function StudentDashboardView({
                   <ThemeToggle />
                   <span className="text-[11px] font-medium">Theme</span>
                 </div>
-                {onSignOut && (
                   <button
-                    onClick={onSignOut}
+                    onClick={() => {
+                      clearAcademyStorage();
+                      if (onSignOut) onSignOut();
+                      else window.location.href = "/academy/auth";
+                    }}
                     className="px-2.5 py-1.5 rounded-lg text-zinc-400 hover:text-rose-400 hover:bg-zinc-900 transition-colors cursor-pointer flex items-center gap-1.5 text-xs font-semibold"
                     title="Log out"
                   >
                     <LogOut className="w-3.5 h-3.5" />
                     <span>Log out</span>
                   </button>
-                )}
               </div>
             </div>
           </div>

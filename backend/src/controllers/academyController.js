@@ -1938,7 +1938,11 @@ export const getQuestions = async (req, res) => {
     if (subject && subject !== "All") {
       filtered = filtered.filter((q) => q.subject === subject);
     }
-    res.json({ success: true, questions: filtered, count: filtered.length });
+    const isPrivileged = ["teacher", "faculty", "admin"].includes(req.user?.role);
+    const payload = isPrivileged
+      ? filtered
+      : filtered.map(({ correctOption, rationale, ...safeQuestion }) => safeQuestion);
+    res.json({ success: true, questions: payload, count: payload.length });
   } catch (error) {
     console.error("getQuestions error:", error);
     res.status(500).json({ success: false, message: error.message });

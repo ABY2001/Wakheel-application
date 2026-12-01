@@ -160,3 +160,13 @@ export const requireAdmin = (req, res, next) => {
     message: "Admin privileges required to access this resource.",
   });
 };
+
+export const requireTeacherOrAdmin = (req, res, next) => {
+  if (req.user && ["teacher", "faculty", "admin"].includes(req.user.role)) {
+    return next();
+  }
+  return res.status(403).json({
+    success: false,
+    message: "Faculty or Admin privileges required to access this resource.",
+  });
+};

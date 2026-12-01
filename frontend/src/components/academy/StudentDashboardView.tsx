@@ -347,10 +347,13 @@ export function StudentDashboardView({
       if (Array.isArray(data)) setSubmissionsList(data);
     });
     syncNotesWithServer().then((data) => {
-      if (data && data.length > 0) setStudentNotes(data);
+      if (Array.isArray(data)) setStudentNotes(data);
     });
     syncLecturesWithServer().then((data) => {
-      if (data && data.length > 0) setFacultyLectures(data);
+      if (Array.isArray(data)) {
+        setFacultyLectures(data);
+        if (data.length === 0) setActivePlayingLecture(null);
+      }
     });
 
     const handleSync = () => {
@@ -1451,6 +1454,8 @@ export function StudentDashboardView({
           targetExam: parsed.targetProgram || prev.targetExam,
           universityName: parsed.institutionName || prev.universityName,
         }));
+        if (parsed.fullName) setTuitionName(parsed.fullName);
+        if (parsed.email) setTuitionEmail(parsed.email);
       }
     } catch {}
   }, []);
@@ -2924,6 +2929,7 @@ export function StudentDashboardView({
     { id: "tuition_mode" as StudentNavSection, label: "Tuition Mode", icon: UserCheck, badge: "Chamber" },
     { id: "calendar" as StudentNavSection, label: "Calendar", icon: Calendar },
     { id: "exam_cracker" as StudentNavSection, label: "Exam Cracker", icon: Sparkles, badge: "Drills" },
+    { id: "ai_tutor" as StudentNavSection, label: "Ask / Doubts", icon: MessageSquare },
     { id: "homework" as StudentNavSection, label: "Homework", icon: ClipboardList, badge: pendingHomeworkCount > 0 ? `${pendingHomeworkCount} Due` : undefined },
     { id: "tests" as StudentNavSection, label: "Tests", icon: CheckSquare },
     { id: "my_courses" as StudentNavSection, label: "My Courses", icon: Layers },
@@ -7505,69 +7511,51 @@ export function StudentDashboardView({
               </div>
             </div>
 
-            {/* Chamber Rooms Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {[
-                {
-                  title: "Constitutional Bench Chamber",
-                  mentor: "Prof. Dr. Rajesh Varma",
-                  affiliation: "NLSIU Bengaluru Faculty",
-                  status: "Live Now (14 Scholars)",
-                  topic: "Basic Structure & Article 368 Judicial Limits",
-                  timing: "Open until 2:00 PM",
-                },
-                {
-                  title: "Criminal Trial Advocacy Chamber",
-                  mentor: "Adv. Sunita Deshmukh",
-                  affiliation: "Senior Advocate, High Court",
-                  status: "Starting at 3:00 PM",
-                  topic: "BNS Section 69 Deceitful Inducement Concordance",
-                  timing: "3:00 PM - 4:30 PM",
-                },
-                {
-                  title: "CLAT & KLEE Aptitude Chamber",
-                  mentor: "Adv. Rohan Mehra",
-                  affiliation: "All-India CLAT AIR 12 Alum",
-                  status: "1-on-1 Slots Open",
-                  topic: "Passage Speed & Principle-Fact Traps",
-                  timing: "Today, 6:00 PM",
-                },
-              ].map((room, idx) => (
-                <div
-                  key={idx}
-                  className="rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-5 space-y-4 hover:shadow-xl transition-all flex flex-col justify-between"
+            {/* Dynamic Chamber Status & Live Session Card */}
+            <div className="p-8 rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-center space-y-4">
+              <UserCheck className="w-10 h-10 text-amber-500 mx-auto" />
+              <h4 className="text-base font-black text-black dark:text-white">
+                {tuitionStatus === "approved"
+                  ? "Your Tuition Chamber Access is Active"
+                  : tuitionStatus === "pending"
+                  ? "Tuition Access Request Pending Faculty Review"
+                  : "Request 1-on-1 Tuition Chamber Access"}
+              </h4>
+              <p className="text-xs text-zinc-500 max-w-md mx-auto">
+                {tuitionStatus === "approved"
+                  ? "Join the live WebRTC chamber session with your assigned Wakheel faculty mentor."
+                  : tuitionStatus === "pending"
+                  ? "Your chamber application has been transmitted to Wakheel Faculty. Once approved, you can enter live 1-on-1 sessions here."
+                  : "Apply for Centralized Tuition Mode to unlock live 1-on-1 Advocate mentorship and doubt resolution chambers."}
+              </p>
+              {tuitionStatus === "approved" ? (
+                <button
+                  onClick={() =>
+                    setLiveChamberModal({
+                      isOpen: true,
+                      roomId: "tuition_chamber_main",
+                      roomTitle: `Tuition: ${studentProfile.fullName}`,
+                      topic: studentProfile.targetExam || "1-on-1 Legal Mentorship",
+                      mentorName: "Wakheel Faculty",
+                    })
+                  }
+                  className="px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-black hover:text-white text-black font-extrabold text-xs transition-all cursor-pointer inline-flex items-center gap-2"
                 >
-                  <div className="space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-500/15 text-amber-600 dark:text-amber-400">
-                        {room.status}
-                      </span>
-                      <Radio className="w-4 h-4 text-emerald-500 animate-pulse" />
-                    </div>
-                    <h4 className="text-base font-bold text-black dark:text-white leading-snug">{room.title}</h4>
-                    <p className="text-xs text-zinc-500">{room.mentor} • {room.affiliation}</p>
-                    <div className="p-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-xs text-zinc-700 dark:text-zinc-300 font-serif">
-                      📌 {room.topic}
-                    </div>
-                  </div>
-
-                  <button
-                    onClick={() =>
-                      setLiveChamberModal({
-                        isOpen: true,
-                        roomId: `chamber_${idx + 1}`,
-                        roomTitle: room.title,
-                        topic: room.topic,
-                        mentorName: room.mentor,
-                      })
-                    }
-                    className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-black hover:text-white text-black font-extrabold text-xs transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs"
-                  >
-                    <Video className="w-3.5 h-3.5" />
-                    <span>Enter Chamber Session</span>
-                  </button>
-                </div>
-              ))}
+                  <Video className="w-4 h-4" />
+                  <span>Enter Live Tuition Chamber</span>
+                </button>
+              ) : (
+                <button
+                  onClick={() => {
+                    setTuitionSubmitSuccess(false);
+                    setShowTuitionModal(true);
+                  }}
+                  className="px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-black hover:text-white text-black font-extrabold text-xs transition-all cursor-pointer inline-flex items-center gap-2"
+                >
+                  <Award className="w-4 h-4" />
+                  <span>{tuitionStatus === "pending" ? "View Request Status" : "Request Tuition Access"}</span>
+                </button>
+              )}
             </div>
           </div>
         )}

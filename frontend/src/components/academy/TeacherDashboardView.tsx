@@ -1702,7 +1702,7 @@ export function TeacherDashboardView({
           </div>
 
           {/* Right Header Actions: Globe, Search, Trophy, Avatar */}
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center flex-wrap justify-end gap-2 min-w-0">
             <button className="hidden sm:inline-flex p-2 rounded-full text-zinc-500 hover:text-black dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer" title="Language">
               <Globe className="w-4 h-4 text-amber-500" />
             </button>

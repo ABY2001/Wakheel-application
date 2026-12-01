@@ -1798,14 +1798,14 @@ export function TeacherDashboardView({
           <div className="flex-1 flex flex-row min-w-0 overflow-hidden">
             {/* CENTER PANE: TABS + ACTIVE TASK TABLE */}
             <div className="flex-1 min-w-0 p-5 overflow-y-auto space-y-5">
-              {/* Top Sub-Tabs Bar: Calendars Planers, Task List, Kanban board, Lesson Planers, Projects */}
-              <div className="flex items-center justify-between gap-3 pb-2 border-b border-zinc-200/80 dark:border-zinc-800">
-                <div className="flex items-center gap-2 overflow-x-auto scrollbar-none pb-1">
+              {/* Top Sub-Tabs Bar: Calendars & Planners, Task List, Kanban board, Lesson Planners, Projects */}
+              <div className="flex items-center justify-between gap-2 pb-2 border-b border-zinc-200/80 dark:border-zinc-800">
+                <div className="flex items-center flex-wrap gap-1.5">
                   {[
-                    { id: "calendars", label: "Calendars Planers" },
+                    { id: "calendars", label: "Calendars & Planners" },
                     { id: "tasks", label: "Task List" },
                     { id: "kanban", label: "Kanban board" },
-                    { id: "lesson_planers", label: "Lesson Planers" },
+                    { id: "lesson_planers", label: "Lesson Planners" },
                     { id: "projects", label: "Projects" },
                     { id: "uploads", label: "Uploads" },
                   ].map((tab) => {
@@ -1987,21 +1987,65 @@ export function TeacherDashboardView({
                 </div>
               )}
 
-              {/* VIEW: CALENDARS PLANERS */}
+              {/* VIEW: CALENDARS & PLANNERS */}
               {homeSubTab === "calendars" && (
                 <div className="p-5 rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200/70 dark:border-zinc-800 space-y-4 shadow-[0_2px_12px_rgba(0,0,0,0.03)]">
-                  <h3 className="text-sm font-bold text-zinc-900 dark:text-white">Weekly Chambers &amp; Moot Timetable</h3>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    {teacherBatches.map((b) => (
-                      <div key={b.id} className="p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200/70 dark:border-zinc-800/60 space-y-1.5">
-                        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-amber-500/15 text-amber-800 dark:text-amber-300">
-                          {b.schedule}
-                        </span>
-                        <h4 className="text-xs font-bold text-zinc-900 dark:text-white">{b.title}</h4>
-                        <p className="text-[11px] text-zinc-500">{b.nextTopic}</p>
-                      </div>
-                    ))}
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <h3 className="text-sm font-bold text-zinc-900 dark:text-white">
+                        Weekly Chambers, Exams &amp; Milestones
+                      </h3>
+                      <p className="text-[11px] text-zinc-500">
+                        Live classes, scheduled examinations, and faculty milestones in one timetable.
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => setShowCreateTaskModal(true)}
+                      className="px-3.5 py-1.5 rounded-full bg-amber-500 hover:bg-black hover:text-white text-black font-extrabold text-[11px] transition-all cursor-pointer"
+                    >
+                      + Add Milestone
+                    </button>
                   </div>
+
+                  {teacherBatches.length === 0 && facultyExams.length === 0 && tasksList.length === 0 ? (
+                    <div className="py-10 text-center space-y-2 border border-dashed border-zinc-200 dark:border-zinc-800 rounded-2xl">
+                      <Calendar className="w-7 h-7 text-amber-500 mx-auto" />
+                      <h4 className="text-xs font-bold text-zinc-900 dark:text-white">No Scheduled Events Yet</h4>
+                      <p className="text-[11px] text-zinc-500 max-w-sm mx-auto">
+                        Create a task milestone, live batch, or examination to populate your timetable.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      {teacherBatches.map((b) => (
+                        <div key={`b_${b.id}`} className="p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200/70 dark:border-zinc-800/60 space-y-1.5">
+                          <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-amber-500/15 text-amber-800 dark:text-amber-300">
+                            Live Batch • {b.schedule}
+                          </span>
+                          <h4 className="text-xs font-bold text-zinc-900 dark:text-white">{b.title}</h4>
+                          <p className="text-[11px] text-zinc-500">{b.nextTopic || b.exam}</p>
+                        </div>
+                      ))}
+                      {facultyExams.map((ex) => (
+                        <div key={`ex_${ex.id}`} className="p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200/70 dark:border-zinc-800/60 space-y-1.5">
+                          <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
+                            Exam • {ex.scheduledDate}
+                          </span>
+                          <h4 className="text-xs font-bold text-zinc-900 dark:text-white">{ex.title}</h4>
+                          <p className="text-[11px] text-zinc-500">{ex.pattern} • {ex.durationMinutes} mins</p>
+                        </div>
+                      ))}
+                      {tasksList.map((t) => (
+                        <div key={`t_${t.id}`} className="p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200/70 dark:border-zinc-800/60 space-y-1.5">
+                          <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-zinc-200 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300">
+                            {t.type} • {t.dueDate}
+                          </span>
+                          <h4 className="text-xs font-bold text-zinc-900 dark:text-white">{t.title}</h4>
+                          <p className="text-[11px] text-zinc-500">Status: {t.status} • Priority: {t.priority}</p>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -4108,14 +4152,22 @@ export function TeacherDashboardView({
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {tasksList.map((t) => (
-                      <div key={t.id} className="p-4 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-between text-xs">
-                        <div>
+                      <div key={t.id} className="p-4 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3 text-xs">
+                        <div className="min-w-0">
                           <span className="text-[10px] font-mono text-amber-500 font-bold uppercase">{t.type} • {t.dueDate}</span>
-                          <h4 className="font-bold text-sm mt-0.5">{t.title}</h4>
+                          <h4 className={`font-bold text-sm mt-0.5 truncate ${t.completed ? "line-through text-zinc-400" : ""}`}>{t.title}</h4>
                         </div>
-                        <span className="px-2.5 py-1 rounded-full bg-zinc-100 dark:bg-zinc-800 font-mono text-[10px] font-bold">
+                        <button
+                          onClick={() => toggleTaskCompletion(t.id)}
+                          className={`px-3 py-1 rounded-full font-mono text-[10px] font-bold cursor-pointer shrink-0 transition-colors ${
+                            t.completed
+                              ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                              : "bg-zinc-100 dark:bg-zinc-800 hover:bg-amber-500 hover:text-black"
+                          }`}
+                          title="Click to toggle completion"
+                        >
                           {t.status}
-                        </span>
+                        </button>
                       </div>
                     ))}
                   </div>

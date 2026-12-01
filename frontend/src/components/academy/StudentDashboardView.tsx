@@ -2834,83 +2834,39 @@ export function StudentDashboardView({
   // 7. WEEKLY CLASS & MOCK TEST TIMETABLE DATA
   // ==============================================================
   const weeklySchedule = [
-    {
-      id: "s1",
-      day: "Monday",
-      time: "6:30 PM - 8:30 PM",
-      title: "CLAT 2027: Constitutional Writs & Article 21 Masterclass",
-      faculty: "Adv. Advithya Menon (NLSIU Gold Medalist)",
+    ...liveBatchesList.map((b) => ({
+      id: `batch_${b.id}`,
+      day: b.schedule || "Live Cohort",
+      time: b.schedule || "Scheduled",
+      title: b.title,
+      faculty: b.faculty || "Wakheel Faculty",
       type: "Live Batch",
       isToday: true,
-      roomLink: "#",
-      status: "Upcoming Today",
-    },
-    {
-      id: "s2",
-      day: "Monday",
-      time: "9:00 PM - 9:45 PM",
-      title: "1-on-1 Legal Mentorship: Contract Damages Hadley Rule",
-      faculty: "Adv. K. R. Nambiar (Senior Advocate)",
-      type: "1-on-1 Mentor",
+      targetSection: "batches" as StudentNavSection,
+      status: b.badge || "Active Batch",
+    })),
+    ...dynamicMockPacks.map((m) => ({
+      id: `exam_${m.id}`,
+      day: m.scheduledDate || "Examination",
+      time: m.durationMinutes ? `${m.durationMinutes} mins CBT` : m.testsCount,
+      title: m.title,
+      faculty: m.createdBy || m.conductingBody || "Wakheel Examination Board",
+      type: "Examination",
       isToday: true,
-      roomLink: "#",
-      status: "Booked Slot",
-    },
-    {
-      id: "s3",
-      day: "Tuesday",
-      time: "7:00 PM - 8:30 PM",
-      title: "BNS 2023 vs IPC 1860 Full Section Transition Analysis",
-      faculty: "Prof. Dr. Rajesh Varma",
-      type: "Live Workshop",
+      targetSection: "tests" as StudentNavSection,
+      status: m.status || "Published",
+    })),
+    ...assignmentsList.map((a) => ({
+      id: `hw_${a.id}`,
+      day: "Assignment Due",
+      time: a.dueDate || "Upcoming",
+      title: a.title,
+      faculty: a.faculty || "Wakheel Faculty",
+      type: a.badge || "Assignment",
       isToday: false,
-      roomLink: "#",
-      status: "Tomorrow",
-    },
-    {
-      id: "s4",
-      day: "Wednesday",
-      time: "6:30 PM - 8:00 PM",
-      title: "Logical Reasoning: Syllogisms & Hidden Assumption Traps",
-      faculty: "Adv. Meera Sen (AIR 34)",
-      type: "Live Batch",
-      isToday: false,
-      roomLink: "#",
-      status: "Scheduled",
-    },
-    {
-      id: "s5",
-      day: "Thursday",
-      time: "8:00 PM - 9:30 PM",
-      title: "Open University Distance LL.B: Civil Procedure Pleadings",
-      faculty: "Prof. K. R. Sharma",
-      type: "Evening Lecture",
-      isToday: false,
-      roomLink: "#",
-      status: "Scheduled",
-    },
-    {
-      id: "s6",
-      day: "Saturday",
-      time: "10:00 AM - 12:00 PM",
-      title: "All-India CLAT 2027 Full Length CBT Mock Test 02 (120 Mins)",
-      faculty: "Wakheel Examination Board",
-      type: "All-India Mock",
-      isToday: false,
-      roomLink: "#",
-      status: "CBT Window Open",
-    },
-    {
-      id: "s7",
-      day: "Sunday",
-      time: "11:00 AM - 1:00 PM",
-      title: "Mock Test 02 Video Walkthrough & All-India Rank Reveal",
-      faculty: "Full Faculty Panel",
-      type: "Live Analysis",
-      isToday: false,
-      roomLink: "#",
-      status: "Scheduled",
-    },
+      targetSection: "homework" as StudentNavSection,
+      status: `${a.maxScore} Marks`,
+    })),
   ];
 
   const pendingHomeworkCount = assignmentsList.filter(
@@ -5947,15 +5903,15 @@ export function StudentDashboardView({
         {/* ============================================================== */}
         {/* SECTION 9: WEEKLY CLASS & MOCK TIMETABLE                       */}
         {/* ============================================================== */}
-        {activeSection === "schedule" && (
+        {(activeSection === "calendar" || activeSection === "schedule") && (
           <div className="space-y-6 animate-in fade-in duration-150">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h2 className="text-xl font-black text-black dark:text-white">
-                  Weekly Live Lecture &amp; Mock Timetable
+                  Academic Calendar &amp; Live Timetable
                 </h2>
                 <p className="text-xs text-zinc-700 dark:text-zinc-300 font-medium">
-                  Direct links to your live video classrooms, mentor sessions, and scheduled all-India CBT mock test windows.
+                  Synced schedule of your live batches, published examinations, and upcoming assignment deadlines.
                 </p>
               </div>
 
@@ -5968,7 +5924,7 @@ export function StudentDashboardView({
                       : "bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300"
                   }`}
                 >
-                  All Days ({weeklySchedule.length})
+                  All Events ({weeklySchedule.length})
                 </button>
                 <button
                   onClick={() => setScheduleFilter("today")}
@@ -5978,16 +5934,27 @@ export function StudentDashboardView({
                       : "bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300"
                   }`}
                 >
-                  Today&apos;s Slots (2)
+                  Live &amp; Exams ({weeklySchedule.filter((s) => s.isToday).length})
                 </button>
               </div>
             </div>
 
             {/* Schedule Items */}
             <div className="space-y-3">
-              {weeklySchedule
-                .filter((slot) => scheduleFilter === "all" || slot.isToday)
-                .map((slot) => (
+              {weeklySchedule.filter((slot) => scheduleFilter === "all" || slot.isToday).length === 0 ? (
+                <div className="p-12 rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-center space-y-3">
+                  <Calendar className="w-9 h-9 text-amber-500 mx-auto" />
+                  <h4 className="text-sm font-black text-black dark:text-white">
+                    No Scheduled Classes, Exams, or Deadlines Yet
+                  </h4>
+                  <p className="text-xs text-zinc-500 max-w-md mx-auto">
+                    Live cohorts, faculty examinations, and assignment due dates will automatically populate your Academic Calendar here.
+                  </p>
+                </div>
+              ) : (
+                weeklySchedule
+                  .filter((slot) => scheduleFilter === "all" || slot.isToday)
+                  .map((slot) => (
                   <div
                     key={slot.id}
                     className={`p-5 rounded-2xl border transition-all flex flex-col md:flex-row md:items-center justify-between gap-4 ${
@@ -6015,7 +5982,7 @@ export function StudentDashboardView({
                       </div>
 
                       <h3 className="text-base font-extrabold text-black dark:text-white">{slot.title}</h3>
-                      <p className="text-xs text-zinc-600 dark:text-zinc-400 font-medium">Instructor: {slot.faculty}</p>
+                      <p className="text-xs text-zinc-600 dark:text-zinc-400 font-medium">Faculty: {slot.faculty}</p>
                     </div>
 
                     <div className="flex items-center gap-3 shrink-0">
@@ -6023,7 +5990,7 @@ export function StudentDashboardView({
                         {slot.status}
                       </span>
                       <button
-                        onClick={() => alert(`Launching live lecture video stream for: ${slot.title}`)}
+                        onClick={() => handleNavClick(slot.targetSection)}
                         className={`px-4 py-2 rounded-xl text-xs font-extrabold transition-all cursor-pointer flex items-center gap-1.5 ${
                           slot.isToday
                             ? "bg-amber-500 hover:bg-black hover:text-white text-black shadow-xs"
@@ -6031,11 +5998,12 @@ export function StudentDashboardView({
                         }`}
                       >
                         <Video className="w-3.5 h-3.5" />
-                        <span>Join Live Room</span>
+                        <span>Open</span>
                       </button>
                     </div>
                   </div>
-                ))}
+                ))
+              )}
             </div>
           </div>
         )}

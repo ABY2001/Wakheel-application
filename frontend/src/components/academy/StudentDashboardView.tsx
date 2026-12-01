@@ -7501,7 +7501,7 @@ export function StudentDashboardView({
                   onClick={() =>
                     setLiveChamberModal({
                       isOpen: true,
-                      roomId: "tuition_chamber_main",
+                      roomId: `batch_${`Tuition: ${studentProfile.fullName}`.toLowerCase().replace(/[^a-z0-9]/g, "_")}`,
                       roomTitle: `Tuition: ${studentProfile.fullName}`,
                       topic: studentProfile.targetExam || "1-on-1 Legal Mentorship",
                       mentorName: "Wakheel Faculty",

@@ -42,6 +42,7 @@ const storage = multer.diskStorage({
 const ALLOWED_MIME_TYPES = new Set([
   // Documents
   "application/pdf",
+  "application/epub+zip",
   "application/msword",
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   "text/plain",
@@ -72,9 +73,11 @@ const fileFilter = (req, file, cb) => {
     const ext = path.extname(file.originalname).toLowerCase();
     const allowedExts = [
       ".pdf",
+      ".epub",
       ".doc",
       ".docx",
       ".txt",
+      ".md",
       ".html",
       ".wav",
       ".mp3",

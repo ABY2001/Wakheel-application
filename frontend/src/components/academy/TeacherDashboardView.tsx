@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import {
   GraduationCap,
@@ -1058,6 +1058,26 @@ export function TeacherDashboardView({
   const [newBookChapterTitle, setNewBookChapterTitle] = useState("");
   const [newBookChapterContent, setNewBookChapterContent] = useState("");
   const [selectedBookForPreview, setSelectedBookForPreview] = useState<LawBook | null>(null);
+  const [newBookFile, setNewBookFile] = useState<File | null>(null);
+  const [newBookPreviewUrl, setNewBookPreviewUrl] = useState<string>("");
+  const [newBookTextPreview, setNewBookTextPreview] = useState<string>("");
+  const [isUploadingBook, setIsUploadingBook] = useState(false);
+  const [bookUploadError, setBookUploadError] = useState("");
+  const [isDraggingBookFile, setIsDraggingBookFile] = useState(false);
+  const bookFileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!newBookFile) {
+      setNewBookPreviewUrl("");
+      setNewBookTextPreview("");
+      return;
+    }
+    const url = URL.createObjectURL(newBookFile);
+    setNewBookPreviewUrl(url);
+    return () => {
+      URL.revokeObjectURL(url);
+    };
+  }, [newBookFile]);
 
   useEffect(() => {
     setBooksList(getStoredBooks());
@@ -1258,9 +1278,88 @@ export function TeacherDashboardView({
     },
   });
 
-  const handlePublishBook = (e: React.FormEvent) => {
+  const formatFileSize = (bytes: number): string => {
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  };
+
+  const handleBookFileSelect = async (file: File | null) => {
+    if (!file) return;
+    setBookUploadError("");
+    const maxBytes = 50 * 1024 * 1024;
+    if (file.size > maxBytes) {
+      setBookUploadError("File exceeds the 50 MB limit. Please select a smaller manuscript.");
+      return;
+    }
+    const ext = file.name.split(".").pop()?.toLowerCase() || "";
+    const allowed = ["pdf", "epub", "txt", "doc", "docx", "md"];
+    if (!allowed.includes(ext)) {
+      setBookUploadError("Unsupported file format. Please upload PDF, EPUB, TXT, DOC, DOCX, or MD.");
+      return;
+    }
+
+    setNewBookFile(file);
+    setNewBookTextPreview("");
+    if (!newBookTitle.trim()) {
+      setNewBookTitle(file.name.replace(/\.[^/.]+$/, "").replace(/[_-]+/g, " "));
+    }
+    if (ext === "txt" || ext === "md") {
+      try {
+        const text = await file.text();
+        if (text.trim()) {
+          setNewBookTextPreview(text.slice(0, 6000));
+          if (!newBookChapterContent.trim()) {
+            setNewBookChapterContent(text.slice(0, 20000));
+          }
+        }
+      } catch {
+        // Ignore read preview errors for non-UTF8 files
+      }
+    }
+  };
+
+  const resetBookModalState = () => {
+    setShowUploadBookModal(false);
+    setBookUploadSuccess(false);
+    setBookUploadError("");
+    setNewBookTitle("");
+    setNewBookDesc("");
+    setNewBookChapterTitle("");
+    setNewBookChapterContent("");
+    setNewBookFile(null);
+    if (bookFileInputRef.current) bookFileInputRef.current.value = "";
+  };
+
+  const handlePublishBook = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newBookTitle.trim()) return;
+    if (!newBookTitle.trim() || isUploadingBook) return;
+
+    setBookUploadError("");
+    let uploadedFileUrl = "";
+    let computedFileSize = newBookFile ? formatFileSize(newBookFile.size) : "1.2 MB";
+    const ext = newBookFile?.name.split(".").pop()?.toLowerCase();
+    const bookFormat: "PDF" | "EPUB" = ext === "epub" ? "EPUB" : "PDF";
+
+    if (newBookFile) {
+      setIsUploadingBook(true);
+      try {
+        const uploadRes = await academyApi.uploadFile(newBookFile, newBookFile.name, "books");
+        if (uploadRes.success && uploadRes.file) {
+          uploadedFileUrl = uploadRes.file.fileUrl;
+          if (uploadRes.file.sizeFormatted) computedFileSize = uploadRes.file.sizeFormatted;
+        } else {
+          setBookUploadError(uploadRes.message || "File upload failed. Please try again.");
+          setIsUploadingBook(false);
+          return;
+        }
+      } catch (err: any) {
+        setBookUploadError(err?.message || "Failed to upload manuscript file.");
+        setIsUploadingBook(false);
+        return;
+      }
+      setIsUploadingBook(false);
+    }
 
     const createdBook: LawBook = {
       id: `book_faculty_${Date.now()}`,
@@ -1268,9 +1367,9 @@ export function TeacherDashboardView({
       author: newBookAuthor.trim() || teacherProfile.fullName,
       department: newBookDept,
       edition: newBookEdition.trim() || "2026 Academic Edition",
-      fileSize: "15.4 MB",
+      fileSize: computedFileSize,
       totalPages: 180,
-      format: "PDF",
+      format: bookFormat,
       coverGradient: "from-amber-600 via-amber-700 to-zinc-950",
       description:
         newBookDesc.trim() ||
@@ -1278,6 +1377,8 @@ export function TeacherDashboardView({
       uploadedBy: `${newBookAuthor.trim()} (Faculty)`,
       uploadedDate: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }),
       downloadCount: 0,
+      fileUrl: uploadedFileUrl || undefined,
+      fileName: newBookFile?.name || undefined,
       chapters: [
         {
           id: `ch_1_${Date.now()}`,
@@ -1295,12 +1396,7 @@ export function TeacherDashboardView({
     setBooksList(updated);
     setBookUploadSuccess(true);
     setTimeout(() => {
-      setBookUploadSuccess(false);
-      setShowUploadBookModal(false);
-      setNewBookTitle("");
-      setNewBookDesc("");
-      setNewBookChapterTitle("");
-      setNewBookChapterContent("");
+      resetBookModalState();
     }, 1200);
   };
 
@@ -4460,28 +4556,135 @@ export function TeacherDashboardView({
                 </div>
               </div>
 
-              {/* Drag & Drop simulated file upload */}
-              <div className="border-2 border-dashed border-zinc-300 dark:border-zinc-700 hover:border-amber-500 rounded-2xl p-4 text-center space-y-1 transition-colors cursor-pointer bg-zinc-50/50 dark:bg-zinc-950/50">
-                <Upload className="w-6 h-6 mx-auto text-amber-500" />
-                <div className="text-xs font-bold text-zinc-800 dark:text-zinc-200">
-                  Click to select manuscript file (PDF, EPUB, TXT)
-                </div>
-                <p className="text-[10px] text-zinc-400 font-mono">Maximum file size: 50 MB • Full text indexing supported</p>
+              {/* Real Drag & Drop / Click File Upload */}
+              <input
+                ref={bookFileInputRef}
+                type="file"
+                accept=".pdf,.epub,.txt,.doc,.docx,.md"
+                className="hidden"
+                onChange={(e) => handleBookFileSelect(e.target.files?.[0] || null)}
+              />
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => bookFileInputRef.current?.click()}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    bookFileInputRef.current?.click();
+                  }
+                }}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setIsDraggingBookFile(true);
+                }}
+                onDragLeave={() => setIsDraggingBookFile(false)}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  setIsDraggingBookFile(false);
+                  handleBookFileSelect(e.dataTransfer.files?.[0] || null);
+                }}
+                className={`border-2 border-dashed rounded-2xl p-4 text-center space-y-1.5 transition-colors cursor-pointer ${
+                  isDraggingBookFile
+                    ? "border-amber-500 bg-amber-50/70 dark:bg-amber-950/20"
+                    : newBookFile
+                    ? "border-emerald-500 bg-emerald-50/50 dark:bg-emerald-950/20"
+                    : "border-zinc-300 dark:border-zinc-700 hover:border-amber-500 bg-zinc-50/50 dark:bg-zinc-950/50"
+                }`}
+              >
+                {newBookFile ? (
+                  <div className="flex items-center justify-between gap-3 text-left">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <FileText className="w-5 h-5 text-emerald-500 shrink-0" />
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-zinc-900 dark:text-white truncate">
+                          {newBookFile.name}
+                        </div>
+                        <div className="text-[10px] text-emerald-600 dark:text-emerald-400 font-mono">
+                          {formatFileSize(newBookFile.size)} • Ready to publish
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setNewBookFile(null);
+                        if (bookFileInputRef.current) bookFileInputRef.current.value = "";
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-zinc-200 dark:bg-zinc-800 hover:bg-rose-500 hover:text-white text-[10px] font-bold transition-colors cursor-pointer shrink-0"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <Upload className="w-6 h-6 mx-auto text-amber-500" />
+                    <div className="text-xs font-bold text-zinc-800 dark:text-zinc-200">
+                      Click or drag &amp; drop manuscript file (PDF, EPUB, TXT, DOCX)
+                    </div>
+                    <p className="text-[10px] text-zinc-400 font-mono">Maximum file size: 50 MB • Full text indexing supported</p>
+                  </>
+                )}
               </div>
+
+              {newBookFile && newBookPreviewUrl && (
+                <div className="p-3.5 rounded-2xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-mono font-bold text-amber-600 dark:text-amber-400 uppercase flex items-center gap-1.5">
+                      <Eye className="w-3.5 h-3.5" />
+                      <span>Uploaded File Preview</span>
+                    </span>
+                    <a
+                      href={newBookPreviewUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[11px] font-bold text-amber-600 dark:text-amber-400 hover:underline"
+                    >
+                      Open in New Tab ↗
+                    </a>
+                  </div>
+                  {newBookFile.name.toLowerCase().endsWith(".pdf") ? (
+                    <iframe
+                      src={newBookPreviewUrl}
+                      title="Uploaded Manuscript PDF Preview"
+                      className="w-full h-56 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white"
+                    />
+                  ) : newBookTextPreview ? (
+                    <pre className="w-full max-h-44 overflow-y-auto p-3 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-[11px] font-mono text-zinc-700 dark:text-zinc-300 whitespace-pre-wrap">
+                      {newBookTextPreview}
+                    </pre>
+                  ) : (
+                    <div className="p-3 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-600 dark:text-zinc-400 flex items-center justify-between">
+                      <span className="truncate">{newBookFile.name} ({formatFileSize(newBookFile.size)})</span>
+                      <span className="text-[10px] font-mono text-emerald-500 uppercase font-bold">Attached</span>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {bookUploadError && (
+                <div className="px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-[11px] font-semibold text-rose-600 dark:text-rose-400">
+                  {bookUploadError}
+                </div>
+              )}
 
               <div className="flex items-center justify-end gap-3 pt-2">
                 <button
                   type="button"
-                  onClick={() => setShowUploadBookModal(false)}
+                  onClick={resetBookModalState}
                   className="px-4 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 text-xs font-bold text-zinc-500 hover:text-black dark:hover:text-white cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-black hover:text-white text-black font-extrabold text-xs transition-all shadow-md cursor-pointer flex items-center gap-1.5"
+                  disabled={isUploadingBook}
+                  className="px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-black hover:text-white disabled:opacity-60 text-black font-extrabold text-xs transition-all shadow-md cursor-pointer flex items-center gap-1.5"
                 >
-                  {bookUploadSuccess ? (
+                  {isUploadingBook ? (
+                    <span>Uploading Manuscript...</span>
+                  ) : bookUploadSuccess ? (
                     <>
                       <Check className="w-4 h-4" />
                       <span>Published to Student Bookshelf!</span>
@@ -4526,6 +4729,43 @@ export function TeacherDashboardView({
               </p>
             </div>
 
+            {selectedBookForPreview.fileUrl && (
+              <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <h4 className="text-xs font-mono font-bold uppercase text-amber-600 dark:text-amber-400 flex items-center gap-1.5">
+                    <FileText className="w-3.5 h-3.5" />
+                    <span>Uploaded File Preview ({selectedBookForPreview.fileName || selectedBookForPreview.format})</span>
+                  </h4>
+                  <a
+                    href={selectedBookForPreview.fileUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-xs font-bold text-amber-600 dark:text-amber-400 hover:underline"
+                  >
+                    Open Full File ↗
+                  </a>
+                </div>
+                {selectedBookForPreview.fileUrl.toLowerCase().endsWith(".pdf") ? (
+                  <iframe
+                    src={selectedBookForPreview.fileUrl}
+                    title={selectedBookForPreview.title}
+                    className="w-full h-72 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white"
+                  />
+                ) : (
+                  <div className="p-3 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-600 dark:text-zinc-400 flex items-center justify-between">
+                    <span className="truncate">{selectedBookForPreview.fileName || selectedBookForPreview.title}</span>
+                    <button
+                      type="button"
+                      onClick={() => downloadBookFile(selectedBookForPreview)}
+                      className="text-amber-600 dark:text-amber-400 font-bold hover:underline cursor-pointer shrink-0"
+                    >
+                      Download File
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
             <div className="space-y-3">
               <h4 className="text-xs font-mono font-bold uppercase text-zinc-400">Chapters &amp; Content Transcripts:</h4>
               <div className="space-y-2">
@@ -4549,7 +4789,11 @@ export function TeacherDashboardView({
                 className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-black hover:text-white text-black font-extrabold text-xs transition-all cursor-pointer flex items-center gap-1.5"
               >
                 <Download className="w-3.5 h-3.5" />
-                <span>Download Sample (.txt)</span>
+                <span>
+                  {selectedBookForPreview.fileUrl
+                    ? `Download ${selectedBookForPreview.fileName || selectedBookForPreview.format}`
+                    : "Download Sample (.txt)"}
+                </span>
               </button>
               <button
                 onClick={() => setSelectedBookForPreview(null)}

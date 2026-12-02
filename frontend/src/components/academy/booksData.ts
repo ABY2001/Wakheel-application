@@ -23,6 +23,8 @@ export interface LawBook {
   uploadedDate: string;
   downloadCount: number;
   chapters: BookChapter[];
+  fileUrl?: string;
+  fileName?: string;
 }
 
 export const INITIAL_BOOKS: LawBook[] = [];
@@ -49,9 +51,13 @@ export async function syncBooksWithServer(): Promise<LawBook[]> {
   try {
     const res = await academyApi.getBooks();
     if (res.success && Array.isArray(res.books)) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(res.books));
+      const local = getStoredBooks();
+      const serverIds = new Set(res.books.map((b) => b.id));
+      const localOnly = local.filter((b) => !serverIds.has(b.id));
+      const merged = [...res.books, ...localOnly];
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
       window.dispatchEvent(new Event("storage"));
-      return res.books;
+      return merged;
     }
   } catch (err) {
     console.warn("Failed to sync books with server:", err);
@@ -65,6 +71,7 @@ export function saveBook(newBook: LawBook): LawBook[] {
     const current = getStoredBooks();
     const updated = [newBook, ...current.filter((b) => b.id !== newBook.id)];
     localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+    window.dispatchEvent(new Event("storage"));
     academyApi.createBook(newBook).catch((err) => console.warn("saveBook remote sync:", err));
     return updated;
   } catch {
@@ -100,8 +107,33 @@ export function incrementDownloadCount(bookId: string): LawBook[] {
   }
 }
 
-export function downloadBookFile(book: LawBook) {
+export async function downloadBookFile(book: LawBook) {
   if (typeof window === "undefined") return;
+
+  if (book.fileUrl) {
+    const filename =
+      book.fileName ||
+      `${book.title.replace(/[^a-zA-Z0-9_-]/g, "_")}.${book.format.toLowerCase()}`;
+    try {
+      const res = await fetch(book.fileUrl);
+      if (res.ok) {
+        const blob = await res.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = blobUrl;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(blobUrl);
+        return;
+      }
+    } catch {
+      // Fallback to direct open if CORS/fetch fails
+    }
+    window.open(book.fileUrl, "_blank", "noopener,noreferrer");
+    return;
+  }
 
   const content = `================================================================================
 ${book.title.toUpperCase()}

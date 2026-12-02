@@ -8650,6 +8650,30 @@ export function StudentDashboardView({
                     <div className="flex-1 flex flex-col justify-between overflow-hidden">
                       {/* Chapter Text Viewport */}
                       <div className="flex-1 p-6 sm:p-10 overflow-y-auto space-y-6">
+                        {selectedBookForReading.fileUrl && (
+                          <div className="max-w-3xl mx-auto p-4 rounded-2xl border border-current/15 bg-black/5 dark:bg-white/5 space-y-3">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-mono font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">
+                                Uploaded Manuscript Preview ({selectedBookForReading.fileName || selectedBookForReading.format})
+                              </span>
+                              <a
+                                href={selectedBookForReading.fileUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-xs font-bold text-amber-600 dark:text-amber-400 hover:underline"
+                              >
+                                Open Full File ↗
+                              </a>
+                            </div>
+                            {selectedBookForReading.fileUrl.toLowerCase().endsWith(".pdf") && (
+                              <iframe
+                                src={selectedBookForReading.fileUrl}
+                                title={selectedBookForReading.title}
+                                className="w-full h-80 rounded-xl border border-current/15 bg-white"
+                              />
+                            )}
+                          </div>
+                        )}
                         <div className="max-w-3xl mx-auto space-y-4">
                           <div className="space-y-1 border-b pb-4 border-current/15">
                             <span className="text-xs font-mono font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">

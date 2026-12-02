@@ -29,7 +29,8 @@ export const uploadSingleFile = (req, res) => {
     }
 
     const file = req.file;
-    const category = (req.body?.category || req.query?.category || "general").toLowerCase();
+    const diskCategory = file.path ? path.basename(path.dirname(file.path)) : "";
+    const category = (diskCategory || req.body?.category || req.query?.category || "general").toLowerCase();
     const relativeUrl = getRelativeUrl(category, file.filename);
 
     const host = req.get("host") || "localhost:5001";

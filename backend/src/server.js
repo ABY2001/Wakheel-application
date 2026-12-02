@@ -2,6 +2,7 @@ import http from "http";
 import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
+import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 
@@ -59,6 +60,19 @@ app.use(express.json());
 
 // Serve uploaded legal briefs, audio files, and exhibits statically
 app.use("/uploads", express.static(ROOT_UPLOAD_DIR));
+
+// Fallback: if a file was stored under uploads/general before category routing, serve it cleanly
+app.get("/uploads/:category/:filename", (req, res, next) => {
+  const safeName = path.basename(req.params.filename);
+  const fallbackDirs = ["general", "books", "documents", "exhibits", "audio"];
+  for (const dir of fallbackDirs) {
+    const candidate = path.join(ROOT_UPLOAD_DIR, dir, safeName);
+    if (fs.existsSync(candidate)) {
+      return res.sendFile(candidate);
+    }
+  }
+  return next();
+});
 
 // API Health Check
 app.get("/api/health", (req, res) => {

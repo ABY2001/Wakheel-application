@@ -1933,10 +1933,13 @@ export const deleteLiveBatch = async (req, res) => {
 
 export const getQuestions = async (req, res) => {
   try {
-    const { subject } = req.query;
+    const { subject, examId } = req.query;
     let filtered = [...inMemoryQuestions];
     if (subject && subject !== "All") {
       filtered = filtered.filter((q) => q.subject === subject);
+    }
+    if (examId && examId !== "all") {
+      filtered = filtered.filter((q) => q.examId === examId);
     }
     const isPrivileged = ["teacher", "faculty", "admin"].includes(req.user?.role);
     const payload = isPrivileged
@@ -1954,12 +1957,17 @@ export const createQuestion = async (req, res) => {
     const data = req.body;
     const newQuestion = {
       id: data.id || `q_${Date.now()}`,
+      examId: data.examId || "",
+      questionType: data.questionType === "handwritten" ? "handwritten" : "mcq",
       subject: data.subject || "Constitutional Law",
       principle: data.principle || "",
       facts: data.facts || "",
       options: Array.isArray(data.options) ? data.options : [],
       correctOption: typeof data.correctOption === "number" ? data.correctOption : 1,
       rationale: data.rationale || "",
+      maxMarks: Number(data.maxMarks) || 10,
+      questionAttachmentName: data.questionAttachmentName || "",
+      questionAttachmentUrl: data.questionAttachmentUrl || "",
       createdBy: data.createdBy || req.user?.name || "Faculty",
       createdAt: new Date().toISOString(),
     };

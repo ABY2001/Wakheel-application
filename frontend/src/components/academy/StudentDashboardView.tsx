@@ -93,6 +93,7 @@ import {
   VolumeX,
   Gavel,
   ShieldAlert,
+  Bell,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import {
@@ -323,6 +324,10 @@ export function StudentDashboardView({
   const [subPleadings, setSubPleadings] = useState("");
   const [subPrayer, setSubPrayer] = useState("");
   const [subAttachmentName, setSubAttachmentName] = useState("");
+  const [subAttachmentUrl, setSubAttachmentUrl] = useState("");
+  const [subUploadError, setSubUploadError] = useState("");
+  const [showNotificationsDrawer, setShowNotificationsDrawer] = useState(false);
+  const [notificationsClearedAt, setNotificationsClearedAt] = useState<number>(0);
   const [subSuccess, setSubSuccess] = useState(false);
 
   useEffect(() => {
@@ -607,9 +612,27 @@ export function StudentDashboardView({
     setShowAddNoteModal(false);
   };
 
+  const handleStudentFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setSubUploadError("");
+    if (file.size > 5 * 1024 * 1024) {
+      setSubUploadError("File exceeds 5 MB limit. Please upload a compressed PDF or photo.");
+      return;
+    }
+    setSubAttachmentName(file.name);
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setSubAttachmentUrl(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
   const handleStudentSubmitHomework = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeAssignmentForSubmission || !subPleadings.trim()) return;
+    if (!activeAssignmentForSubmission || (!subPleadings.trim() && !subAttachmentName)) return;
 
     const newSubmission: HomeworkSubmission = {
       id: `sub_${Date.now()}`,
@@ -619,9 +642,10 @@ export function StudentDashboardView({
       studentEmail: studentProfile.email,
       submittedDate: "Today, " + new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       issuesRaised: subIssues.trim() || "1. Procedural due process and statutory compliance under relevant legal provisions.",
-      submissionText: subPleadings.trim(),
+      submissionText: subPleadings.trim() || `[Handwritten / File Submission Attached: ${subAttachmentName}]`,
       prayerOrConclusion: subPrayer.trim() || "Wherefore, in the interest of justice, it is most respectfully prayed that appropriate relief be granted.",
       attachmentName: subAttachmentName || undefined,
+      attachmentUrl: subAttachmentUrl || undefined,
       status: "Pending Evaluation",
     };
 
@@ -635,6 +659,8 @@ export function StudentDashboardView({
       setSubPleadings("");
       setSubPrayer("");
       setSubAttachmentName("");
+      setSubAttachmentUrl("");
+      setSubUploadError("");
       setHomeworkTab("completed");
     }, 1200);
   };
@@ -1141,6 +1167,75 @@ export function StudentDashboardView({
 
   // 6. Bookmarks & Revision Notebook State
   const [showBookmarksDrawer, setShowBookmarksDrawer] = useState(false);
+
+  // 7. Exam Workspace State (MCQ + Handwritten Questions per Scheduled Exam)
+  const [activeExamWorkspace, setActiveExamWorkspace] = useState<MockTestPack | null>(null);
+  const [examWorkspaceMcqAnswers, setExamWorkspaceMcqAnswers] = useState<Record<string, number>>({});
+  const [examWorkspaceWrittenAnswers, setExamWorkspaceWrittenAnswers] = useState<Record<string, string>>({});
+  const [examWorkspaceFiles, setExamWorkspaceFiles] = useState<Record<string, { name: string; url: string }>>({});
+  const [examWorkspaceSubmitted, setExamWorkspaceSubmitted] = useState(false);
+
+  const handleExamWorkspaceFile = (questionId: string, e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || file.size > 5 * 1024 * 1024) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setExamWorkspaceFiles((prev) => ({
+          ...prev,
+          [questionId]: { name: file.name, url: reader.result as string },
+        }));
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleSubmitExamWorkspace = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeExamWorkspace) return;
+    const linkedQuestions = facultyQuestions.filter(
+      (q) => q.examId === activeExamWorkspace.id || !q.examId
+    );
+    const writtenQuestions = linkedQuestions.filter((q) => q.questionType === "handwritten");
+    const firstFile = Object.values(examWorkspaceFiles)[0];
+    const compiledText = [
+      ...linkedQuestions
+        .filter((q) => q.questionType !== "handwritten")
+        .map((q, idx) => {
+          const picked = examWorkspaceMcqAnswers[q.id];
+          return `MCQ ${idx + 1} (${q.subject}): Selected ${picked !== undefined ? q.options[picked] || `Option ${picked + 1}` : "Unanswered"}`;
+        }),
+      ...writtenQuestions.map(
+        (q, idx) => `Written Q${idx + 1}: ${examWorkspaceWrittenAnswers[q.id] || (examWorkspaceFiles[q.id] ? `[Handwritten file: ${examWorkspaceFiles[q.id].name}]` : "Unanswered")}`
+      ),
+    ].join("\n\n");
+
+    const newSubmission: HomeworkSubmission = {
+      id: `exam_sub_${Date.now()}`,
+      assignmentId: activeExamWorkspace.id,
+      assignmentTitle: `[Exam] ${activeExamWorkspace.title}`,
+      studentName: studentProfile.fullName,
+      studentEmail: studentProfile.email,
+      submittedDate: "Today, " + new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      issuesRaised: `${activeExamWorkspace.exam} • ${linkedQuestions.length} Questions`,
+      submissionText: compiledText || `Submitted examination workspace for ${activeExamWorkspace.title}`,
+      prayerOrConclusion: "Submitted via Wakheel Examination Workspace",
+      attachmentName: firstFile?.name,
+      attachmentUrl: firstFile?.url,
+      status: "Pending Evaluation",
+    };
+
+    const updated = submitHomework(newSubmission);
+    setSubmissionsList(updated);
+    setExamWorkspaceSubmitted(true);
+    setTimeout(() => {
+      setExamWorkspaceSubmitted(false);
+      setActiveExamWorkspace(null);
+      setExamWorkspaceMcqAnswers({});
+      setExamWorkspaceWrittenAnswers({});
+      setExamWorkspaceFiles({});
+    }, 1300);
+  };
 
   // 7. Real-Time WebRTC Live Tuition Chamber Modal State
   const [liveChamberModal, setLiveChamberModal] = useState<{
@@ -4145,6 +4240,108 @@ export function StudentDashboardView({
               <div className="md:hidden">
                 <ThemeToggle />
               </div>
+
+              {/* Notification Bell & Drawer */}
+              {(() => {
+                const pendingAssignments = assignmentsList.filter(
+                  (a) => !submissionsList.some((s) => s.assignmentId === a.id)
+                );
+                const gradedSubmissions = submissionsList.filter((s) => s.status === "Graded");
+                const answeredDoubts = studentFacultyDoubts.filter((d) => d.status === "answered");
+                const notifications = [
+                  ...pendingAssignments.map((a) => ({
+                    id: `notif_hw_${a.id}`,
+                    title: `New Assignment: ${a.title}`,
+                    meta: `Due ${a.dueDate} • ${a.maxScore} Marks`,
+                    section: "homework" as StudentNavSection,
+                    badge: "Assignment",
+                  })),
+                  ...dynamicMockPacks.map((m) => ({
+                    id: `notif_exam_${m.id}`,
+                    title: `Examination Scheduled: ${m.title}`,
+                    meta: `${m.exam} • ${m.testsCount}`,
+                    section: "tests" as StudentNavSection,
+                    badge: "Exam",
+                  })),
+                  ...gradedSubmissions.map((s) => ({
+                    id: `notif_grade_${s.id}`,
+                    title: `Graded: ${s.assignmentTitle}`,
+                    meta: `Score: ${s.grade || `${s.score}/50`}`,
+                    section: "homework" as StudentNavSection,
+                    badge: "Graded",
+                  })),
+                  ...answeredDoubts.map((d) => ({
+                    id: `notif_doubt_${d.id}`,
+                    title: `Faculty Replied: ${d.subject}`,
+                    meta: d.replyText || d.question,
+                    section: "ai_tutor" as StudentNavSection,
+                    badge: "Doubt Reply",
+                  })),
+                ];
+                const unreadCount = notificationsClearedAt > 0 ? 0 : notifications.length;
+                return (
+                  <div className="relative">
+                    <button
+                      onClick={() => setShowNotificationsDrawer((prev) => !prev)}
+                      className="relative w-9 h-9 rounded-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-200 flex items-center justify-center cursor-pointer hover:border-amber-500 transition-colors"
+                      title="Notifications"
+                    >
+                      <Bell className="w-4 h-4" />
+                      {unreadCount > 0 && (
+                        <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-amber-500 text-black text-[10px] font-mono font-black flex items-center justify-center">
+                          {unreadCount}
+                        </span>
+                      )}
+                    </button>
+
+                    {showNotificationsDrawer && (
+                      <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-2xl z-50 overflow-hidden">
+                        <div className="px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
+                          <span className="text-xs font-black text-black dark:text-white">
+                            Notifications ({notifications.length})
+                          </span>
+                          {notifications.length > 0 && (
+                            <button
+                              onClick={() => setNotificationsClearedAt(Date.now())}
+                              className="text-[11px] font-bold text-amber-600 dark:text-amber-400 hover:underline cursor-pointer"
+                            >
+                              Mark all read
+                            </button>
+                          )}
+                        </div>
+                        <div className="max-h-80 overflow-y-auto divide-y divide-zinc-100 dark:divide-zinc-800">
+                          {notifications.length === 0 ? (
+                            <div className="p-6 text-center text-xs text-zinc-500">
+                              No new assignments, exams, or faculty notifications yet.
+                            </div>
+                          ) : (
+                            notifications.map((n) => (
+                              <button
+                                key={n.id}
+                                onClick={() => {
+                                  setShowNotificationsDrawer(false);
+                                  handleNavClick(n.section);
+                                }}
+                                className="w-full text-left p-3.5 hover:bg-zinc-50 dark:hover:bg-zinc-800/60 transition-colors cursor-pointer space-y-1"
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 uppercase">
+                                    {n.badge}
+                                  </span>
+                                </div>
+                                <div className="text-xs font-bold text-black dark:text-white line-clamp-1">
+                                  {n.title}
+                                </div>
+                                <div className="text-[11px] text-zinc-500 line-clamp-1">{n.meta}</div>
+                              </button>
+                            ))
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
 
               {/* Circular Avatar matching Wakheel */}
               <button
@@ -7888,27 +8085,35 @@ export function StudentDashboardView({
                     </p>
                   </div>
                 ) : (
-                  dynamicMockPacks.map((pack) => (
+                  dynamicMockPacks.map((pack) => {
+                    const linkedCount = facultyQuestions.filter((q) => q.examId === pack.id).length;
+                    return (
                   <div key={pack.id} className="p-6 rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-4 flex flex-col justify-between">
                     <div className="space-y-2">
-                      <span className="text-[10px] font-mono font-bold text-amber-500 uppercase">{pack.badge}</span>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10px] font-mono font-bold text-amber-500 uppercase">{pack.badge}</span>
+                        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">
+                          {linkedCount > 0 ? `${linkedCount} Questions` : pack.exam}
+                        </span>
+                      </div>
                       <h4 className="text-base font-bold text-black dark:text-white">{pack.title}</h4>
-                      <p className="text-xs text-zinc-500">{pack.testsCount} Total Mocks • Detailed Answer Keys</p>
+                      <p className="text-xs text-zinc-500">{pack.testsCount} • {pack.scheduledDate || "Published"}</p>
                     </div>
                     <button
-                      onClick={() => setPurchaseItem({
-                        type: "test_series",
-                        title: pack.title,
-                        price: pack.price,
-                        originalPrice: pack.originalPrice,
-                        features: pack.features,
-                      })}
+                      onClick={() => {
+                        setExamWorkspaceSubmitted(false);
+                        setExamWorkspaceMcqAnswers({});
+                        setExamWorkspaceWrittenAnswers({});
+                        setExamWorkspaceFiles({});
+                        setActiveExamWorkspace(pack);
+                      }}
                       className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-black hover:text-white text-black font-extrabold text-xs transition-all cursor-pointer"
                     >
-                      Unlock Test Pack (₹{pack.price})
+                      Open Exam Workspace →
                     </button>
                   </div>
-                ))
+                    );
+                  })
                 )}
               </div>
 
@@ -11661,9 +11866,8 @@ export function StudentDashboardView({
                   rows={8}
                   value={subPleadings}
                   onChange={(e) => setSubPleadings(e.target.value)}
-                  placeholder="Draft your detailed legal argument, cite relevant sections (BNS/BNSS/BSA), and synthesize ratio decidendi from landmark Supreme Court rulings..."
+                  placeholder="Draft your detailed legal argument, cite relevant sections (BNS/BNSS/BSA), or attach a handwritten PDF/photo below..."
                   className="w-full p-3.5 rounded-2xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-black dark:text-white text-xs font-serif leading-relaxed focus:outline-none focus:border-amber-500 resize-none"
-                  required
                 />
               </div>
 
@@ -11680,19 +11884,34 @@ export function StudentDashboardView({
                 />
               </div>
 
-              {/* Simulated File Attachment */}
-              <div
-                onClick={() => setSubAttachmentName(`${activeAssignmentForSubmission.title.slice(0, 20).replace(/\s+/g, "_")}_Draft.pdf`)}
-                className="p-3 rounded-2xl border-2 border-dashed border-zinc-300 dark:border-zinc-700 hover:border-amber-500 text-center text-zinc-500 cursor-pointer transition-colors"
-              >
+              {/* Real Handwritten / Document File Upload */}
+              <label className="block p-4 rounded-2xl border-2 border-dashed border-zinc-300 dark:border-zinc-700 hover:border-amber-500 text-center text-zinc-500 cursor-pointer transition-colors space-y-2">
+                <input
+                  type="file"
+                  accept="image/*,.pdf,.doc,.docx"
+                  onChange={handleStudentFileSelect}
+                  className="hidden"
+                />
                 {subAttachmentName ? (
-                  <span className="text-amber-600 dark:text-amber-400 font-bold font-mono">
-                    📎 Attached: {subAttachmentName} (Click to re-select)
-                  </span>
+                  <div className="space-y-2">
+                    <span className="text-amber-600 dark:text-amber-400 font-bold font-mono block">
+                      📎 Uploaded: {subAttachmentName} (Click to replace)
+                    </span>
+                    {subAttachmentUrl && subAttachmentUrl.startsWith("data:image/") && (
+                      <img
+                        src={subAttachmentUrl}
+                        alt="Handwritten assignment preview"
+                        className="max-h-36 mx-auto rounded-xl border border-zinc-200 dark:border-zinc-700 object-contain"
+                      />
+                    )}
+                  </div>
                 ) : (
-                  <span>📎 Click to attach supporting brief or memorial file (.PDF, .DOCX)</span>
+                  <span>📎 Upload Handwritten Scan / Photo (.JPG, .PNG) or Document (.PDF, .DOCX)</span>
                 )}
-              </div>
+              </label>
+              {subUploadError && (
+                <p className="text-[11px] font-bold text-rose-500">{subUploadError}</p>
+              )}
 
               <div className="pt-3 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-end gap-2.5">
                 <button
@@ -11854,6 +12073,180 @@ export function StudentDashboardView({
                 Close
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Student Exam Workspace Modal (MCQ + Handwritten Questions) */}
+      {activeExamWorkspace && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-3xl bg-white dark:bg-zinc-900 rounded-3xl p-6 border border-zinc-200 dark:border-zinc-800 shadow-2xl relative space-y-4 max-h-[90vh] overflow-y-auto">
+            <button
+              onClick={() => setActiveExamWorkspace(null)}
+              className="absolute top-4 right-4 text-zinc-400 hover:text-black dark:hover:text-white cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <div>
+              <span className="text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-amber-500 text-black uppercase">
+                {activeExamWorkspace.exam}
+              </span>
+              <h3 className="text-lg font-black text-black dark:text-white mt-1.5">
+                {activeExamWorkspace.title}
+              </h3>
+              <p className="text-xs text-zinc-500">
+                {activeExamWorkspace.testsCount} • {activeExamWorkspace.negativeMarking || "Standard Evaluation"}
+              </p>
+            </div>
+
+            {(() => {
+              const examQuestions = facultyQuestions.filter(
+                (q) => q.examId === activeExamWorkspace.id || !q.examId
+              );
+              if (examQuestions.length === 0) {
+                return (
+                  <div className="p-8 rounded-2xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-center space-y-3">
+                    <CheckSquare className="w-8 h-8 text-amber-500 mx-auto" />
+                    <h4 className="text-sm font-bold text-black dark:text-white">
+                      No Faculty Questions Linked Yet
+                    </h4>
+                    <p className="text-xs text-zinc-500 max-w-md mx-auto">
+                      Your faculty has scheduled this examination, and questions authored in Test Studio will appear here automatically. You can also launch the standard CBT Simulator.
+                    </p>
+                    <button
+                      onClick={() => {
+                        setActiveExamWorkspace(null);
+                        handleStartCbtExam();
+                      }}
+                      className="px-5 py-2 rounded-xl bg-amber-500 text-black font-extrabold text-xs cursor-pointer"
+                    >
+                      Launch CBT Simulator →
+                    </button>
+                  </div>
+                );
+              }
+              return (
+                <form onSubmit={handleSubmitExamWorkspace} className="space-y-4">
+                  {examQuestions.map((q, idx) => (
+                    <div
+                      key={q.id}
+                      className="p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-3"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-amber-500/15 text-amber-600 dark:text-amber-400 uppercase">
+                          Q{idx + 1} • {q.subject}
+                        </span>
+                        <span className="text-[10px] font-mono text-zinc-500 uppercase">
+                          {q.questionType === "handwritten" ? `Handwritten (${q.maxMarks || 10} Marks)` : "MCQ"}
+                        </span>
+                      </div>
+
+                      {q.questionType !== "handwritten" && q.principle && (
+                        <p className="text-xs text-zinc-700 dark:text-zinc-300 font-serif bg-white dark:bg-zinc-900 p-3 rounded-xl border border-zinc-200/70 dark:border-zinc-800">
+                          <strong>Principle:</strong> {q.principle}
+                        </p>
+                      )}
+
+                      <p className="text-xs font-bold text-black dark:text-white">
+                        {q.facts}
+                      </p>
+
+                      {q.questionAttachmentUrl && (
+                        <div className="space-y-2">
+                          {q.questionAttachmentUrl.startsWith("data:image/") ? (
+                            <img
+                              src={q.questionAttachmentUrl}
+                              alt="Handwritten question paper"
+                              className="max-h-56 rounded-xl border border-zinc-200 dark:border-zinc-800 object-contain bg-white"
+                            />
+                          ) : (
+                            <a
+                              href={q.questionAttachmentUrl}
+                              download={q.questionAttachmentName || "Question_Paper.pdf"}
+                              className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-600 dark:text-amber-400 hover:underline"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                              <span>Download Question Paper ({q.questionAttachmentName})</span>
+                            </a>
+                          )}
+                        </div>
+                      )}
+
+                      {q.questionType === "handwritten" ? (
+                        <div className="space-y-2.5 pt-1">
+                          <textarea
+                            rows={4}
+                            value={examWorkspaceWrittenAnswers[q.id] || ""}
+                            onChange={(e) =>
+                              setExamWorkspaceWrittenAnswers((prev) => ({ ...prev, [q.id]: e.target.value }))
+                            }
+                            placeholder="Write your answer here or upload a handwritten answer scan below..."
+                            className="w-full p-3 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs"
+                          />
+                          <label className="block p-3 rounded-xl border-2 border-dashed border-zinc-300 dark:border-zinc-700 hover:border-amber-500 text-center text-xs text-zinc-500 cursor-pointer">
+                            <input
+                              type="file"
+                              accept="image/*,.pdf,.doc,.docx"
+                              onChange={(e) => handleExamWorkspaceFile(q.id, e)}
+                              className="hidden"
+                            />
+                            {examWorkspaceFiles[q.id] ? (
+                              <span className="text-emerald-600 dark:text-emerald-400 font-bold font-mono">
+                                📎 Answer Attached: {examWorkspaceFiles[q.id].name}
+                              </span>
+                            ) : (
+                              <span>📎 Upload Handwritten Answer Scan (.JPG, .PNG, .PDF)</span>
+                            )}
+                          </label>
+                        </div>
+                      ) : (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1">
+                          {q.options.map((opt, optIdx) => {
+                            const selected = examWorkspaceMcqAnswers[q.id] === optIdx;
+                            return (
+                              <button
+                                key={optIdx}
+                                type="button"
+                                onClick={() =>
+                                  setExamWorkspaceMcqAnswers((prev) => ({ ...prev, [q.id]: optIdx }))
+                                }
+                                className={`p-2.5 rounded-xl text-left text-xs border transition-all cursor-pointer ${
+                                  selected
+                                    ? "bg-amber-500 text-black border-amber-500 font-bold"
+                                    : "bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 border-zinc-200 dark:border-zinc-800 hover:border-amber-500/60"
+                                }`}
+                              >
+                                <span className="font-mono font-bold mr-1.5">
+                                  {String.fromCharCode(65 + optIdx)}.
+                                </span>
+                                {opt}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+
+                  <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-zinc-200 dark:border-zinc-800">
+                    <button
+                      type="button"
+                      onClick={() => setActiveExamWorkspace(null)}
+                      className="px-4 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 text-xs font-bold text-zinc-600 dark:text-zinc-300 cursor-pointer"
+                    >
+                      Close
+                    </button>
+                    <button
+                      type="submit"
+                      className="px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-black hover:text-white text-black font-extrabold text-xs transition-all cursor-pointer"
+                    >
+                      {examWorkspaceSubmitted ? "Exam Submitted to Faculty!" : "Submit Exam Answers"}
+                    </button>
+                  </div>
+                </form>
+              );
+            })()}
           </div>
         </div>
       )}

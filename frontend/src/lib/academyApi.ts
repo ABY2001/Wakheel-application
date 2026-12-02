@@ -78,12 +78,17 @@ export interface MockTestPack {
 
 export interface FacultyQuestion {
   id: string;
+  examId?: string;
+  questionType?: "mcq" | "handwritten";
   subject: string;
   principle: string;
   facts: string;
   options: string[];
-  correctOption: number;
-  rationale: string;
+  correctOption?: number;
+  rationale?: string;
+  maxMarks?: number;
+  questionAttachmentName?: string;
+  questionAttachmentUrl?: string;
   createdBy?: string;
   createdAt?: string;
 }

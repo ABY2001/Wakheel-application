@@ -285,6 +285,24 @@ export function TeacherDashboardView({
   );
   const [isAiGeneratingQuestion, setIsAiGeneratingQuestion] = useState(false);
   const [questionSavedSuccess, setQuestionSavedSuccess] = useState(false);
+  const [selectedExamIdForQuestion, setSelectedExamIdForQuestion] = useState<string>("");
+  const [newQuestionType, setNewQuestionType] = useState<"mcq" | "handwritten">("mcq");
+  const [newQuestionMaxMarks, setNewQuestionMaxMarks] = useState<number>(10);
+  const [questionAttachmentName, setQuestionAttachmentName] = useState<string>("");
+  const [questionAttachmentUrl, setQuestionAttachmentUrl] = useState<string>("");
+
+  const handleQuestionFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || file.size > 5 * 1024 * 1024) return;
+    setQuestionAttachmentName(file.name);
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setQuestionAttachmentUrl(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
 
   // Faculty Examination Portal State (starts clean, persisted to localStorage)
   const [facultyExams, setFacultyExams] = useState<
@@ -917,34 +935,48 @@ export function TeacherDashboardView({
 
   const handleSaveQuestion = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newPrinciple.trim() || !newFacts.trim()) return;
+    if (newQuestionType === "mcq" && (!newPrinciple.trim() || !newFacts.trim())) return;
+    if (newQuestionType === "handwritten" && !newFacts.trim() && !questionAttachmentName) return;
+
     const payload: Partial<FacultyQuestion> = {
+      examId: selectedExamIdForQuestion || "",
+      questionType: newQuestionType,
       subject: newQuestionSubject,
-      principle: newPrinciple.trim(),
-      facts: newFacts.trim(),
-      options: [optionA.trim(), optionB.trim(), optionC.trim(), optionD.trim()].filter(Boolean),
-      correctOption,
-      rationale: rationale.trim(),
+      principle: newQuestionType === "mcq" ? newPrinciple.trim() : "Handwritten / Descriptive Question",
+      facts: newFacts.trim() || `Refer to attached handwritten question paper: ${questionAttachmentName}`,
+      options:
+        newQuestionType === "mcq"
+          ? [optionA.trim(), optionB.trim(), optionC.trim(), optionD.trim()].filter(Boolean)
+          : [],
+      correctOption: newQuestionType === "mcq" ? correctOption : undefined,
+      rationale: newQuestionType === "mcq" ? rationale.trim() : "",
+      maxMarks: newQuestionType === "handwritten" ? Number(newQuestionMaxMarks) || 10 : 1,
+      questionAttachmentName: newQuestionType === "handwritten" ? questionAttachmentName : "",
+      questionAttachmentUrl: newQuestionType === "handwritten" ? questionAttachmentUrl : "",
       createdBy: teacherProfile.fullName || "Faculty",
     };
     const res = await academyApi.createQuestion(payload);
     const created: FacultyQuestion = res.question || {
       id: `q_${Date.now()}`,
+      examId: payload.examId,
+      questionType: newQuestionType,
       subject: newQuestionSubject,
       principle: payload.principle!,
       facts: payload.facts!,
       options: payload.options!,
-      correctOption,
-      rationale: payload.rationale!,
+      correctOption: payload.correctOption,
+      rationale: payload.rationale,
+      maxMarks: payload.maxMarks,
+      questionAttachmentName: payload.questionAttachmentName,
+      questionAttachmentUrl: payload.questionAttachmentUrl,
       createdBy: payload.createdBy,
       createdAt: new Date().toISOString(),
     };
     const next = [created, ...questionsList];
     setQuestionsList(next);
-    if (typeof window !== "undefined") {
-      try {
-        localStorage.setItem("wakheel_faculty_questions_v1", JSON.stringify(next));
-      } catch {}
+    if (newQuestionType === "handwritten") {
+      setQuestionAttachmentName("");
+      setQuestionAttachmentUrl("");
     }
     setQuestionSavedSuccess(true);
     setTimeout(() => {
@@ -955,11 +987,6 @@ export function TeacherDashboardView({
   const handleDeleteQuestion = (id: string) => {
     const next = questionsList.filter((q) => q.id !== id);
     setQuestionsList(next);
-    if (typeof window !== "undefined") {
-      try {
-        localStorage.setItem("wakheel_faculty_questions_v1", JSON.stringify(next));
-      } catch {}
-    }
     academyApi.deleteQuestion(id).catch((err) => console.warn("deleteQuestion remote sync:", err));
   };
 
@@ -2312,61 +2339,210 @@ export function TeacherDashboardView({
                   </button>
                 </div>
 
-                <div className="p-5 rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 space-y-3 shadow-xs">
-                  <form onSubmit={handleSaveQuestion} className="space-y-3">
-                    <div>
-                      <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300 block mb-1">Subject Curriculum</label>
-                      <select
-                        value={newQuestionSubject}
-                        onChange={(e) => setNewQuestionSubject(e.target.value)}
-                        className="w-full p-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/80 dark:border-zinc-700 text-xs font-semibold"
+                <div className="p-5 rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 space-y-4 shadow-xs">
+                  {/* Question Mode Toggle */}
+                  <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-zinc-100 dark:border-zinc-800">
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setNewQuestionType("mcq")}
+                        className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
+                          newQuestionType === "mcq"
+                            ? "bg-amber-500 text-black font-extrabold shadow-xs"
+                            : "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300"
+                        }`}
                       >
-                        <option>Constitutional Law</option>
-                        <option>Criminal Law (BNS)</option>
-                        <option>Law of Contracts &amp; Torts</option>
-                      </select>
+                        MCQ (4 Options)
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setNewQuestionType("handwritten")}
+                        className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
+                          newQuestionType === "handwritten"
+                            ? "bg-amber-500 text-black font-extrabold shadow-xs"
+                            : "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300"
+                        }`}
+                      >
+                        Handwritten / Descriptive Question
+                      </button>
                     </div>
+                  </div>
 
-                    <div>
-                      <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300 block mb-1">Statutory Principle</label>
-                      <textarea
-                        value={newPrinciple}
-                        onChange={(e) => setNewPrinciple(e.target.value)}
-                        rows={3}
-                        className="w-full p-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/80 dark:border-zinc-700 text-xs"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300 block mb-1">Factual Scenario</label>
-                      <textarea
-                        value={newFacts}
-                        onChange={(e) => setNewFacts(e.target.value)}
-                        rows={3}
-                        className="w-full p-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/80 dark:border-zinc-700 text-xs"
-                      />
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <form onSubmit={handleSaveQuestion} className="space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
-                        <label className="text-xs font-bold text-zinc-500">Option A</label>
-                        <input
-                          type="text"
-                          value={optionA}
-                          onChange={(e) => setOptionA(e.target.value)}
-                          className="w-full p-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/80 dark:border-zinc-700 text-xs"
-                        />
+                        <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300 block mb-1">
+                          Attach to Examination
+                        </label>
+                        <select
+                          value={selectedExamIdForQuestion}
+                          onChange={(e) => setSelectedExamIdForQuestion(e.target.value)}
+                          className="w-full p-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/80 dark:border-zinc-700 text-xs font-semibold"
+                        >
+                          <option value="">General Question Bank (All Exams)</option>
+                          {facultyExams.map((ex) => (
+                            <option key={ex.id} value={ex.id}>
+                              {ex.title} ({ex.pattern})
+                            </option>
+                          ))}
+                        </select>
                       </div>
+
                       <div>
-                        <label className="text-xs font-bold text-zinc-500">Option B (Correct)</label>
-                        <input
-                          type="text"
-                          value={optionB}
-                          onChange={(e) => setOptionB(e.target.value)}
-                          className="w-full p-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-emerald-500 text-xs"
-                        />
+                        <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300 block mb-1">Subject Curriculum</label>
+                        <select
+                          value={newQuestionSubject}
+                          onChange={(e) => setNewQuestionSubject(e.target.value)}
+                          className="w-full p-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/80 dark:border-zinc-700 text-xs font-semibold"
+                        >
+                          <option>Constitutional Law</option>
+                          <option>Criminal Law (BNS)</option>
+                          <option>Law of Contracts &amp; Torts</option>
+                        </select>
                       </div>
                     </div>
+
+                    {newQuestionType === "mcq" ? (
+                      <>
+                        <div>
+                          <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300 block mb-1">Statutory Principle</label>
+                          <textarea
+                            value={newPrinciple}
+                            onChange={(e) => setNewPrinciple(e.target.value)}
+                            rows={3}
+                            className="w-full p-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/80 dark:border-zinc-700 text-xs"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300 block mb-1">Factual Scenario / Question</label>
+                          <textarea
+                            value={newFacts}
+                            onChange={(e) => setNewFacts(e.target.value)}
+                            rows={3}
+                            className="w-full p-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/80 dark:border-zinc-700 text-xs"
+                          />
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <div>
+                            <label className="text-xs font-bold text-zinc-500">Option A</label>
+                            <input
+                              type="text"
+                              value={optionA}
+                              onChange={(e) => setOptionA(e.target.value)}
+                              className={`w-full p-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 border text-xs ${correctOption === 0 ? "border-emerald-500" : "border-zinc-200/80 dark:border-zinc-700"}`}
+                            />
+                          </div>
+                          <div>
+                            <label className="text-xs font-bold text-zinc-500">Option B</label>
+                            <input
+                              type="text"
+                              value={optionB}
+                              onChange={(e) => setOptionB(e.target.value)}
+                              className={`w-full p-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 border text-xs ${correctOption === 1 ? "border-emerald-500" : "border-zinc-200/80 dark:border-zinc-700"}`}
+                            />
+                          </div>
+                          <div>
+                            <label className="text-xs font-bold text-zinc-500">Option C</label>
+                            <input
+                              type="text"
+                              value={optionC}
+                              onChange={(e) => setOptionC(e.target.value)}
+                              className={`w-full p-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 border text-xs ${correctOption === 2 ? "border-emerald-500" : "border-zinc-200/80 dark:border-zinc-700"}`}
+                            />
+                          </div>
+                          <div>
+                            <label className="text-xs font-bold text-zinc-500">Option D</label>
+                            <input
+                              type="text"
+                              value={optionD}
+                              onChange={(e) => setOptionD(e.target.value)}
+                              className={`w-full p-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 border text-xs ${correctOption === 3 ? "border-emerald-500" : "border-zinc-200/80 dark:border-zinc-700"}`}
+                            />
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          <div>
+                            <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300 block mb-1">Correct Option</label>
+                            <select
+                              value={correctOption}
+                              onChange={(e) => setCorrectOption(Number(e.target.value))}
+                              className="w-full p-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-emerald-500 text-xs font-bold"
+                            >
+                              <option value={0}>Option A</option>
+                              <option value={1}>Option B</option>
+                              <option value={2}>Option C</option>
+                              <option value={3}>Option D</option>
+                            </select>
+                          </div>
+                          <div className="sm:col-span-2">
+                            <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300 block mb-1">Legal Rationale / Solution</label>
+                            <input
+                              type="text"
+                              value={rationale}
+                              onChange={(e) => setRationale(e.target.value)}
+                              className="w-full p-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/80 dark:border-zinc-700 text-xs"
+                            />
+                          </div>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                          <div className="sm:col-span-2">
+                            <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300 block mb-1">
+                              Descriptive / Handwritten Question Instructions
+                            </label>
+                            <textarea
+                              value={newFacts}
+                              onChange={(e) => setNewFacts(e.target.value)}
+                              rows={3}
+                              placeholder="Write instructions or question prompt for students to answer in writing or upload a handwritten sheet..."
+                              className="w-full p-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/80 dark:border-zinc-700 text-xs"
+                            />
+                          </div>
+                          <div>
+                            <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300 block mb-1">
+                              Max Marks
+                            </label>
+                            <input
+                              type="number"
+                              min={1}
+                              value={newQuestionMaxMarks}
+                              onChange={(e) => setNewQuestionMaxMarks(Number(e.target.value))}
+                              className="w-full p-2.5 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200/80 dark:border-zinc-700 text-xs font-mono"
+                            />
+                          </div>
+                        </div>
+
+                        <label className="block p-4 rounded-2xl border-2 border-dashed border-zinc-300 dark:border-zinc-700 hover:border-amber-500 text-center text-zinc-500 cursor-pointer transition-colors space-y-2 text-xs">
+                          <input
+                            type="file"
+                            accept="image/*,.pdf,.doc,.docx"
+                            onChange={handleQuestionFileUpload}
+                            className="hidden"
+                          />
+                          {questionAttachmentName ? (
+                            <div className="space-y-2">
+                              <span className="text-amber-600 dark:text-amber-400 font-bold font-mono block">
+                                📎 Question Paper Attached: {questionAttachmentName} (Click to replace)
+                              </span>
+                              {questionAttachmentUrl.startsWith("data:image/") && (
+                                <img
+                                  src={questionAttachmentUrl}
+                                  alt="Handwritten question preview"
+                                  className="max-h-40 mx-auto rounded-xl border border-zinc-200 dark:border-zinc-700 object-contain"
+                                />
+                              )}
+                            </div>
+                          ) : (
+                            <span>📎 Upload Handwritten Question Photo (.JPG, .PNG) or Paper (.PDF, .DOCX)</span>
+                          )}
+                        </label>
+                      </>
+                    )}
 
                     <div className="flex justify-end pt-2">
                       <button
@@ -2405,9 +2581,14 @@ export function TeacherDashboardView({
                         >
                           <div className="space-y-2">
                             <div className="flex items-center justify-between gap-2">
-                              <span className="text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 uppercase">
-                                {q.subject}
-                              </span>
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="text-[10px] font-mono font-bold px-2.5 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 uppercase">
+                                  {q.subject}
+                                </span>
+                                <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 uppercase">
+                                  {q.questionType === "handwritten" ? `Handwritten (${q.maxMarks || 10}m)` : "MCQ"}
+                                </span>
+                              </div>
                               <button
                                 onClick={() => handleDeleteQuestion(q.id)}
                                 className="p-1.5 rounded-lg border border-zinc-200 dark:border-zinc-800 hover:bg-rose-500 hover:text-white text-zinc-400 transition-colors cursor-pointer"
@@ -2416,16 +2597,30 @@ export function TeacherDashboardView({
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
                             </div>
-                            <p className="text-xs text-zinc-800 dark:text-zinc-200 font-semibold line-clamp-2">
-                              <strong>Principle:</strong> {q.principle}
-                            </p>
+                            {q.examId && (
+                              <div className="text-[10px] font-mono text-amber-600 dark:text-amber-400">
+                                Exam: {facultyExams.find((ex) => ex.id === q.examId)?.title || q.examId}
+                              </div>
+                            )}
+                            {q.questionType !== "handwritten" && (
+                              <p className="text-xs text-zinc-800 dark:text-zinc-200 font-semibold line-clamp-2">
+                                <strong>Principle:</strong> {q.principle}
+                              </p>
+                            )}
                             <p className="text-xs text-zinc-500 line-clamp-2">
-                              <strong>Facts:</strong> {q.facts}
+                              <strong>{q.questionType === "handwritten" ? "Prompt:" : "Facts:"}</strong> {q.facts}
                             </p>
+                            {q.questionAttachmentUrl && q.questionAttachmentUrl.startsWith("data:image/") && (
+                              <img
+                                src={q.questionAttachmentUrl}
+                                alt="Handwritten question"
+                                className="max-h-28 rounded-xl border border-zinc-200 dark:border-zinc-800 object-contain"
+                              />
+                            )}
                           </div>
                           {q.options && q.options.length > 0 && (
                             <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800 text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold truncate">
-                              Correct: {q.options[q.correctOption] || q.options[0]}
+                              Correct: {q.options[q.correctOption ?? 0] || q.options[0]}
                             </div>
                           )}
                         </div>
@@ -2674,7 +2869,10 @@ export function TeacherDashboardView({
 
                         <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between">
                           <button
-                            onClick={() => setActiveSection("test_creator")}
+                            onClick={() => {
+                              setSelectedExamIdForQuestion(exam.id);
+                              setActiveSection("test_creator");
+                            }}
                             className="text-xs font-bold text-amber-500 hover:underline cursor-pointer"
                           >
                             Author Questions in Test Studio →
@@ -4724,16 +4922,40 @@ export function TeacherDashboardView({
                 </div>
 
                 {selectedSubmissionForGrading.attachmentName && (
-                  <div className="flex items-center justify-between p-3 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-xs">
-                    <span className="font-mono text-zinc-600 dark:text-zinc-400">Attached: {selectedSubmissionForGrading.attachmentName}</span>
-                    <button
-                      type="button"
-                      onClick={() => downloadSubmissionFile(selectedSubmissionForGrading)}
-                      className="text-amber-600 dark:text-amber-400 font-bold hover:underline flex items-center gap-1 cursor-pointer"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      <span>Download Submission</span>
-                    </button>
+                  <div className="p-3 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-xs space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-zinc-600 dark:text-zinc-400 truncate">
+                        Attached: {selectedSubmissionForGrading.attachmentName}
+                      </span>
+                      <div className="flex items-center gap-3 shrink-0">
+                        {selectedSubmissionForGrading.attachmentUrl && (
+                          <a
+                            href={selectedSubmissionForGrading.attachmentUrl}
+                            download={selectedSubmissionForGrading.attachmentName}
+                            className="text-emerald-600 dark:text-emerald-400 font-bold hover:underline flex items-center gap-1"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            <span>Download File</span>
+                          </a>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => downloadSubmissionFile(selectedSubmissionForGrading)}
+                          className="text-amber-600 dark:text-amber-400 font-bold hover:underline flex items-center gap-1 cursor-pointer"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>Appraisal PDF</span>
+                        </button>
+                      </div>
+                    </div>
+                    {selectedSubmissionForGrading.attachmentUrl &&
+                      selectedSubmissionForGrading.attachmentUrl.startsWith("data:image/") && (
+                        <img
+                          src={selectedSubmissionForGrading.attachmentUrl}
+                          alt="Student handwritten submission"
+                          className="max-h-56 w-full object-contain rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900"
+                        />
+                      )}
                   </div>
                 )}
               </div>

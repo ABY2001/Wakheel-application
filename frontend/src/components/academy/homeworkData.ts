@@ -32,6 +32,7 @@ export interface HomeworkSubmission {
   submissionText: string;
   prayerOrConclusion: string;
   attachmentName?: string;
+  attachmentUrl?: string;
   status: "Pending Evaluation" | "Graded" | "Needs Revision";
   grade?: string;
   score?: number;

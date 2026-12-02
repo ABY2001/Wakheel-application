@@ -1422,7 +1422,6 @@ export function TeacherDashboardView({
     { id: "test_creator", label: "Test Studio", icon: CheckSquare },
     { id: "test", label: "Examination", icon: Award },
     { id: "new_folder", label: "My Courses", icon: Layers },
-    { id: "bookshelf", label: "Book Shelf", icon: BookMarked },
     { id: "collaboration", label: "Class Sections", icon: Users },
     { id: "recorded_classes", label: "Recorded Classes", icon: Mic },
     { id: "smart_board", label: "Smart Board", icon: Presentation },
@@ -3546,7 +3545,7 @@ export function TeacherDashboardView({
                       <span className="text-xs text-zinc-500 font-mono">Centralized Student Sync</span>
                     </div>
                     <h2 className="text-xl font-black text-zinc-900 dark:text-white mt-1">
-                      Faculty Book Shelf &amp; Courseware Publishing Studio
+                      Faculty Library &amp; Courseware Publishing Studio
                     </h2>
                     <p className="text-xs text-zinc-500">
                       Upload and publish textbooks, Bare Act digests, and statutory notes. Books published here immediately sync to students&apos; digital bookshelves for in-app reading and local downloading.
@@ -4687,7 +4686,7 @@ export function TeacherDashboardView({
                   ) : bookUploadSuccess ? (
                     <>
                       <Check className="w-4 h-4" />
-                      <span>Published to Student Bookshelf!</span>
+                      <span>Published to Student Library!</span>
                     </>
                   ) : (
                     <span>Publish &amp; Sync to Students</span>

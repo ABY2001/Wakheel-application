@@ -14,7 +14,7 @@
     "fullName": "shabin",
     "email": "abyworkmail123@gmail.com",
     "password": "$2a$10$eb2U7hOcHBlJ6vehAXFKKe5y37Zwqzhh12G7fgQ.ZqQmMUbJzjeem",
-    "role": "teacher",
+    "role": "student",
     "verifyMethod": "email",
     "isVerified": false,
     "createdAt": "2026-10-12T04:07:31.046Z",
@@ -268,5 +268,33 @@
     "icsiNumber": "",
     "icaiNumber": "",
     "createdAt": "2026-11-27T04:55:53.854Z"
+  },
+  {
+    "_id": "dev_1796185659506",
+    "fullName": "Google Law Student",
+    "email": "academy.student@gmail.com",
+    "password": "$2a$10$u87InwyBPqD9aSeJnd8ygezSPnQXjK1KCjwlA6uBI8MjVwmUF9vv2",
+    "role": "student",
+    "verifyMethod": "google",
+    "isVerified": false,
+    "createdAt": "2026-12-02T04:27:39.506Z"
+  },
+  {
+    "_id": "dev_1796188504735",
+    "fullName": "QA Student Two",
+    "email": "qa.student2@wakheel.edu",
+    "password": "$2a$10$H3jCvz9Cekf/rEJ4obzV1uSsVRquat7eEDQuopS3R3gx1hZvQPdJG",
+    "role": "student",
+    "verifyMethod": "email",
+    "isVerified": false,
+    "username": "qa.student2",
+    "accountType": "student",
+    "barCouncilId": "",
+    "firmName": "",
+    "teamSize": "",
+    "firmRegistration": "",
+    "icsiNumber": "",
+    "icaiNumber": "",
+    "createdAt": "2026-12-02T05:15:04.736Z"
   }
 ]

@@ -696,47 +696,6 @@ export function StudentDashboardView({
     },
   ];
 
-  // 6. Library State
-  const [selectedLibraryCategory, setSelectedLibraryCategory] = useState("All");
-  const libraryBooks = [
-    {
-      id: "lib_1",
-      title: "Constitution of India: Bare Act with Concordance 2026",
-      author: "Consortium Editorial Board",
-      category: "Constitutional Law",
-      pages: 412,
-      cover: "from-amber-500 to-amber-700",
-      badge: "Mandatory Text",
-    },
-    {
-      id: "lib_2",
-      title: "Bharatiya Nyaya Sanhita (BNS 2023) Annotated Code",
-      author: "Justice R. V. Sharma (Retd.)",
-      category: "Criminal Law (BNS)",
-      pages: 360,
-      cover: "from-zinc-900 via-amber-600/30 to-black",
-      badge: "New Penal Code",
-    },
-    {
-      id: "lib_3",
-      title: "Law of Contracts & Specific Relief Commentary",
-      author: "Sir Dinshaw Mulla / Consortium Edition",
-      category: "Civil & Commercial",
-      pages: 580,
-      cover: "from-emerald-600 to-teal-800",
-      badge: "Commercial Law",
-    },
-    {
-      id: "lib_4",
-      title: "CLAT 2027 Legal Reasoning 500 Passage Drill",
-      author: "Wakheel National Faculty Panel",
-      category: "Entrance Preparation",
-      pages: 290,
-      cover: "from-purple-600 to-violet-800",
-      badge: "Top Ranker Pick",
-    },
-  ];
-
   // 7. Option 7: 3D Courtroom Simulation Lab & Moot Studio State
   const [courtroomSubTab, setCourtroomSubTab] = useState<"spatial_3d" | "moot_sim" | "objection_drill" | "protocol">("spatial_3d");
   const [active3dZone, setActive3dZone] = useState<"bench" | "petitioner" | "respondent" | "witness" | "steno" | "gallery">("bench");
@@ -2997,7 +2956,6 @@ export function StudentDashboardView({
     { id: "homework" as StudentNavSection, label: "Homework", icon: ClipboardList, badge: pendingHomeworkCount > 0 ? `${pendingHomeworkCount} Due` : undefined },
     { id: "tests" as StudentNavSection, label: "Tests", icon: CheckSquare },
     { id: "my_courses" as StudentNavSection, label: "My Courses", icon: Layers },
-    { id: "bookshelf" as StudentNavSection, label: "Book shelf", icon: BookMarked },
     { id: "projects" as StudentNavSection, label: "Projects", icon: TrendingUp },
     { id: "three_d_lab" as StudentNavSection, label: "3D Lab", icon: FlaskConical },
     { id: "bookmarks" as StudentNavSection, label: "Bookmarks", icon: Bookmark },
@@ -3008,7 +2966,7 @@ export function StudentDashboardView({
     if (id === "home" && (activeSection === "home" || activeSection === "test_series")) return true;
     if (id === "tests" && (activeSection === "tests" || activeSection === "free_mocks")) return true;
     if (id === "calendar" && (activeSection === "calendar" || activeSection === "schedule")) return true;
-    if (id === "library" && (activeSection === "library" || activeSection === "bare_acts")) return true;
+    if (id === "library" && (activeSection === "library" || activeSection === "bare_acts" || activeSection === "bookshelf")) return true;
     if (id === "tuition_mode" && (activeSection === "tuition_mode" || activeSection === "tutors")) return true;
     return false;
   };
@@ -4200,7 +4158,7 @@ export function StudentDashboardView({
                 <h1 className="text-lg sm:text-xl font-bold text-black dark:text-white truncate tracking-tight">
                   {(activeSection === "home" || activeSection === "test_series") && "Explore Courses & Materials"}
                   {activeSection === "learn" && "My Learning & Curricula"}
-                  {activeSection === "library" && "Digital Law & Curricula Library"}
+                  {(activeSection === "library" || activeSection === "bookshelf") && "Digital Law & Curricula Library"}
                   {activeSection === "notebook" && "Cornell Revision Notebook"}
                   {activeSection === "upload" && "Document & Case Brief Upload Portal"}
                   {activeSection === "record" && "Moot Court & Oral Argument Recording Studio"}
@@ -4211,7 +4169,6 @@ export function StudentDashboardView({
                   {activeSection === "homework" && "Homework & Assignment Tracker"}
                   {activeSection === "tests" && "CBT Mock Tests & Diagnostic Simulator"}
                   {activeSection === "my_courses" && "Enrolled Courses & Active Modules"}
-                  {activeSection === "bookshelf" && "Virtual Legal Book Shelf"}
                   {activeSection === "projects" && "Moot Memorials & Research Projects"}
                   {activeSection === "three_d_lab" && "Interactive 3D Courtroom Lab"}
                   {activeSection === "bookmarks" && "Saved Precedents & Bookmarked Notes"}
@@ -4397,7 +4354,7 @@ export function StudentDashboardView({
                 <div>
                   <h2 className="text-2xl sm:text-3xl font-black text-black dark:text-white tracking-tight">
                     {(activeSection === "home" || activeSection === "test_series") && "Explore"}
-                    {activeSection === "library" && "Digital Library"}
+                    {(activeSection === "library" || activeSection === "bookshelf") && "Digital Library"}
                     {activeSection === "notebook" && "Cornell Notes"}
                     {activeSection === "upload" && "Uploaded Documents"}
                     {activeSection === "record" && "Recording Studio"}
@@ -4406,7 +4363,6 @@ export function StudentDashboardView({
                     {activeSection === "homework" && "Homework & Tasks"}
                     {activeSection === "tests" && "Mock Tests"}
                     {activeSection === "my_courses" && "My Courses"}
-                    {activeSection === "bookshelf" && "Book Shelf"}
                     {activeSection === "projects" && "Projects"}
                     {activeSection === "three_d_lab" && "3D Lab"}
                     {activeSection === "bookmarks" && "Bookmarks"}
@@ -6236,92 +6192,6 @@ export function StudentDashboardView({
                   </div>
                 ))
               )}
-            </div>
-          </div>
-        )}
-
-        {/* ============================================================== */}
-        {/* SECTION: DIGITAL LIBRARY (Wakheel SCREENSHOT FEATURE)           */}
-        {/* ============================================================== */}
-        {(activeSection === "library" || activeSection === "bare_acts") && (
-          <div className="space-y-6 animate-in fade-in duration-150">
-            {/* Library Top Bar: Categories & Search */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
-                {["All", "Constitutional Law", "Criminal Law (BNS)", "Civil & Commercial", "Entrance Preparation"].map(
-                  (cat) => (
-                    <button
-                      key={cat}
-                      onClick={() => setSelectedLibraryCategory(cat)}
-                      className={`px-4 py-2 rounded-full text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-                        selectedLibraryCategory === cat
-                          ? "bg-amber-500 text-black font-extrabold shadow-xs"
-                          : "bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 hover:border-zinc-400"
-                      }`}
-                    >
-                      {cat}
-                    </button>
-                  )
-                )}
-              </div>
-              <div className="text-xs text-zinc-500 font-mono">
-                Showing {libraryBooks.filter((b) => selectedLibraryCategory === "All" || b.category === selectedLibraryCategory).length} Volumes Available
-              </div>
-            </div>
-
-            {/* Book Cards Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-              {libraryBooks
-                .filter((b) => selectedLibraryCategory === "All" || b.category === selectedLibraryCategory)
-                .map((book) => (
-                  <div
-                    key={book.id}
-                    className="group rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200/90 dark:border-zinc-800 p-5 space-y-4 hover:shadow-xl hover:-translate-y-1 transition-all duration-300 flex flex-col justify-between"
-                  >
-                    <div className="space-y-3">
-                      {/* Book Cover Gradient Spine */}
-                      <div className={`h-48 rounded-2xl bg-gradient-to-br ${book.cover} p-4 flex flex-col justify-between text-white shadow-md relative overflow-hidden group-hover:scale-[1.02] transition-transform`}>
-                        <div className="flex items-center justify-between">
-                          <span className="text-[10px] font-mono font-black uppercase px-2 py-0.5 rounded-full bg-black/40 backdrop-blur-xs">
-                            {book.badge}
-                          </span>
-                          <BookOpen className="w-5 h-5 text-white/80" />
-                        </div>
-                        <div>
-                          <div className="text-sm font-black line-clamp-2 leading-snug drop-shadow-sm">
-                            {book.title}
-                          </div>
-                          <div className="text-[11px] text-white/80 mt-1">{book.author}</div>
-                        </div>
-                      </div>
-
-                      <div>
-                        <span className="text-[10px] font-mono font-bold text-amber-600 dark:text-amber-400 uppercase">
-                          {book.category}
-                        </span>
-                        <h4 className="text-sm font-bold text-black dark:text-white line-clamp-1">{book.title}</h4>
-                        <p className="text-xs text-zinc-500">{book.pages} Pages • Digital PDF Reader</p>
-                      </div>
-                    </div>
-
-                    <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800 flex items-center gap-2">
-                      <button
-                        onClick={() => alert(`Opening digital reader for: ${book.title}`)}
-                        className="flex-1 py-2 rounded-xl bg-amber-500 hover:bg-black hover:text-white text-black font-extrabold text-xs transition-all cursor-pointer flex items-center justify-center gap-1.5 shadow-2xs"
-                      >
-                        <BookOpen className="w-3.5 h-3.5" />
-                        <span>Read Online</span>
-                      </button>
-                      <button
-                        onClick={() => alert(`Downloading high-resolution PDF for: ${book.title}`)}
-                        className="p-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-300 transition-colors cursor-pointer"
-                        title="Download PDF"
-                      >
-                        <Download className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
             </div>
           </div>
         )}
@@ -8315,9 +8185,9 @@ export function StudentDashboardView({
         )}
 
         {/* ============================================================== */}
-        {/* SECTION: BOOK SHELF (OPTION 3: FACULTY UPLOADS & STUDENT HUB)  */}
+        {/* SECTION: DIGITAL LIBRARY & READING HUB (FACULTY UPLOADS)       */}
         {/* ============================================================== */}
-        {activeSection === "bookshelf" && (
+        {(activeSection === "library" || activeSection === "bare_acts" || activeSection === "bookshelf") && (
           <div className="space-y-6 animate-in fade-in duration-150">
             {/* Header with Search and Filter */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -8330,7 +8200,7 @@ export function StudentDashboardView({
                   <span className="text-xs text-zinc-500 font-mono">Faculty Published Library</span>
                 </div>
                 <h3 className="text-xl font-black text-black dark:text-white">
-                  Virtual Legal Book Shelf &amp; Reading Hub
+                  Digital Law Library &amp; Reading Hub
                 </h3>
                 <p className="text-xs text-zinc-500">
                   Access textbooks, Bare Act commentaries, and course readers uploaded by your law faculty. Read directly online or download for offline exam prep.

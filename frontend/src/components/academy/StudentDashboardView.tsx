@@ -988,12 +988,23 @@ export function StudentDashboardView({
   // Purchase / Enrollment Modal State
   const [purchaseItem, setPurchaseItem] = useState<{
     type: "test_series" | "batch" | "tutor";
+    itemId?: string;
+    mentorName?: string;
     title: string;
     price: number;
     originalPrice: number;
     features: string[];
     extraNote?: string;
   } | null>(null);
+  const [enrolledBatchIds, setEnrolledBatchIds] = useState<string[]>(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const s = localStorage.getItem("wakheel_enrolled_batches_v1");
+      return s ? JSON.parse(s) : [];
+    } catch {
+      return [];
+    }
+  });
   const [couponApplied, setCouponApplied] = useState(true);
   const [isCheckingOut, setIsCheckingOut] = useState(false);
   const [purchaseSuccess, setPurchaseSuccess] = useState(false);
@@ -2305,6 +2316,8 @@ export function StudentDashboardView({
   // Handle Enrollment / Purchase Click
   const handleOpenPurchase = (item: {
     type: "test_series" | "batch" | "tutor";
+    itemId?: string;
+    mentorName?: string;
     title: string;
     price: number;
     originalPrice: number;
@@ -2317,14 +2330,34 @@ export function StudentDashboardView({
   };
 
   const handleConfirmPurchase = () => {
+    const currentItem = purchaseItem;
     setIsCheckingOut(true);
     setTimeout(() => {
       setIsCheckingOut(false);
       setPurchaseSuccess(true);
+      if (currentItem?.type === "batch") {
+        const batchKey = currentItem.itemId || currentItem.title;
+        setEnrolledBatchIds((prev) => {
+          const next = prev.includes(batchKey) ? prev : [batchKey, ...prev];
+          try {
+            localStorage.setItem("wakheel_enrolled_batches_v1", JSON.stringify(next));
+          } catch {}
+          return next;
+        });
+      }
       setTimeout(() => {
         setPurchaseItem(null);
-      }, 1500);
-    }, 900);
+        if (currentItem?.type === "batch") {
+          setLiveChamberModal({
+            isOpen: true,
+            roomId: `batch_${currentItem.title.toLowerCase().replace(/[^a-z0-9]/g, "_")}`,
+            roomTitle: currentItem.title,
+            topic: currentItem.extraNote || "Live Interactive Chamber Class",
+            mentorName: currentItem.mentorName || "Wakheel Faculty",
+          });
+        }
+      }, 900);
+    }, 600);
   };
 
   // Handle 1-on-1 Tutor Booking
@@ -5451,22 +5484,42 @@ export function StudentDashboardView({
                       </span>
                     </div>
 
-                    <button
-                      onClick={() =>
-                        handleOpenPurchase({
-                          type: "batch",
-                          title: batch.title,
-                          price: batch.price,
-                          originalPrice: batch.originalPrice,
-                          features: batch.features,
-                          extraNote: batch.schedule,
-                        })
-                      }
-                      className="w-full lg:w-auto px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-black hover:text-white text-black font-extrabold text-xs uppercase tracking-wider transition-all cursor-pointer shadow-xs flex items-center justify-center gap-2"
-                    >
-                      <span>Join Batch Now</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </button>
+                    {enrolledBatchIds.includes(batch.id) || enrolledBatchIds.includes(batch.title) ? (
+                      <button
+                        onClick={() =>
+                          setLiveChamberModal({
+                            isOpen: true,
+                            roomId: `batch_${batch.title.toLowerCase().replace(/[^a-z0-9]/g, "_")}`,
+                            roomTitle: batch.title,
+                            topic: batch.schedule || "Live Interactive Chamber Class",
+                            mentorName: batch.faculty || "Wakheel Faculty",
+                          })
+                        }
+                        className="w-full lg:w-auto px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-black hover:text-white text-black font-extrabold text-xs uppercase tracking-wider transition-all cursor-pointer shadow-xs flex items-center justify-center gap-2"
+                      >
+                        <Video className="w-3.5 h-3.5" />
+                        <span>Enter Live Classroom</span>
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() =>
+                          handleOpenPurchase({
+                            type: "batch",
+                            itemId: batch.id,
+                            mentorName: batch.faculty,
+                            title: batch.title,
+                            price: batch.price,
+                            originalPrice: batch.originalPrice,
+                            features: batch.features,
+                            extraNote: batch.schedule,
+                          })
+                        }
+                        className="w-full lg:w-auto px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-black hover:text-white text-black font-extrabold text-xs uppercase tracking-wider transition-all cursor-pointer shadow-xs flex items-center justify-center gap-2"
+                      >
+                        <span>Join Batch Now</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                   </div>
                 </div>
               ))
@@ -9693,7 +9746,8 @@ export function StudentDashboardView({
                   Enrollment Successful!
                 </h3>
                 <p className="text-xs text-zinc-600 dark:text-zinc-400">
-                  You now have instant access to <strong>{purchaseItem.title}</strong>. Loading your test workspace...
+                  You now have instant access to <strong>{purchaseItem.title}</strong>.{" "}
+                  {purchaseItem.type === "batch" ? "Launching your live classroom..." : "Opening your workspace..."}
                 </p>
               </div>
             ) : (

@@ -12,6 +12,26 @@ const generateToken = (id, role) => {
   });
 };
 
+const setAuthCookie = (res, token) => {
+  res.cookie("wakheel_academy_token", token, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    maxAge: 30 * 24 * 60 * 60 * 1000,
+    path: "/",
+  });
+};
+
+export const logoutUser = (req, res) => {
+  res.clearCookie("wakheel_academy_token", {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+  });
+  res.json({ success: true, message: "Logged out successfully" });
+};
+
 // @desc    Register a new user (Client or Advocate)
 // @route   POST /api/auth/register
 // @access  Public
@@ -170,6 +190,7 @@ export const registerUser = async (req, res) => {
 
     console.log(`✅ User registered/updated: ${user.email} (${user.role}) [${extraFields.accountType}]`);
     const token = generateToken(user._id, user.role);
+    setAuthCookie(res, token);
 
     res.status(201).json({
       success: true,
@@ -229,6 +250,7 @@ export const adminLogin = async (req, res) => {
         process.env.JWT_SECRET || "wakheel_secret_key",
         { expiresIn: "30d" }
       );
+      setAuthCookie(res, token);
       return res.json({
         success: true,
         message: "Admin authentication verified",
@@ -277,6 +299,7 @@ export const loginUser = async (req, res) => {
         process.env.JWT_SECRET || "wakheel_secret_key",
         { expiresIn: "30d" }
       );
+      setAuthCookie(res, token);
       return res.json({
         success: true,
         message: "Admin credentials detected",
@@ -379,6 +402,7 @@ export const loginUser = async (req, res) => {
 
     console.log(`✅ Login successful: ${user.email} (${user.role})`);
     const token = generateToken(user._id, user.role);
+    setAuthCookie(res, token);
 
     res.json({
       success: true,
@@ -652,6 +676,7 @@ export const googleLogin = async (req, res) => {
     }
 
     const token = generateToken(user._id, user.role);
+    setAuthCookie(res, token);
 
     console.log(`✅ Google Sign-In Successful for ${normalizedEmail} (${user.role})`);
 

@@ -1,15 +1,29 @@
 import jwt from "jsonwebtoken";
 import { User } from "../models/User.js";
 
+const extractCookieToken = (req) => {
+  const cookieHeader = req.headers.cookie;
+  if (!cookieHeader) return null;
+  const match = cookieHeader
+    .split(";")
+    .map((c) => c.trim())
+    .find((c) => c.startsWith("wakheel_academy_token="));
+  return match ? decodeURIComponent(match.split("=").slice(1).join("=")) : null;
+};
+
 export const protect = async (req, res, next) => {
   let token;
 
-  if (
-    req.headers.authorization &&
-    req.headers.authorization.startsWith("Bearer")
-  ) {
+  const cookieToken = extractCookieToken(req);
+  const bearerToken =
+    req.headers.authorization && req.headers.authorization.startsWith("Bearer")
+      ? req.headers.authorization.split(" ")[1]
+      : null;
+
+  token = bearerToken || cookieToken;
+
+  if (token) {
     try {
-      token = req.headers.authorization.split(" ")[1];
 
       // Support development / demo tokens without throwing jwt malformed
       if (

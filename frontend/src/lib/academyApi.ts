@@ -161,9 +161,13 @@ export interface LiveBatch {
 export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:5001/api";
 
+const fetch = (input: RequestInfo | URL, init?: RequestInit) =>
+  globalThis.fetch(input, { ...init, credentials: "include" });
+
 export function clearAcademyStorage(): void {
   if (typeof window === "undefined") return;
   try {
+    fetch(`${API_BASE_URL}/auth/logout`, { method: "POST" }).catch(() => {});
     const keysToRemove: string[] = [];
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
@@ -176,7 +180,7 @@ export function clearAcademyStorage(): void {
 }
 
 const getAuthToken = (): string => {
-  if (typeof window === "undefined") return "dev_student";
+  if (typeof window === "undefined") return "";
   const storedToken =
     localStorage.getItem("wakheel_academy_token") ||
     localStorage.getItem("wakheel_token") ||
@@ -184,10 +188,7 @@ const getAuthToken = (): string => {
   if (storedToken && storedToken.startsWith("eyJ")) {
     return storedToken;
   }
-  const academyRole = localStorage.getItem("wakheel_academy_role") || localStorage.getItem("wakheel_role");
-  if (academyRole === "admin") return "dev_admin";
-  if (academyRole === "teacher" || academyRole === "faculty") return "dev_teacher";
-  return "dev_student";
+  return "";
 };
 
 export const academyApi = {

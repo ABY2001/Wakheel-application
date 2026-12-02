@@ -121,7 +121,6 @@ function AcademyAuthForm() {
       };
 
       localStorage.setItem("wakheel_academy_user", JSON.stringify(userPayload));
-      localStorage.setItem("wakheel_academy_token", res.token);
       localStorage.setItem("wakheel_academy_role", resolvedRole);
 
       if (resolvedRole === "admin") {
@@ -179,7 +178,6 @@ function AcademyAuthForm() {
       };
 
       localStorage.setItem("wakheel_academy_user", JSON.stringify(userPayload));
-      localStorage.setItem("wakheel_academy_token", res.token);
       localStorage.setItem("wakheel_academy_role", resolvedRole);
 
       setSuccessMessage(`Google Sign-In verified! Entering ${resolvedRole === "teacher" ? "Faculty Studio" : "Student Hub"}...`);

@@ -17,10 +17,32 @@ export interface CourseQuizQuestion {
   explanation: string;
 }
 
+export interface CourseVideoItem {
+  id: string;
+  title: string;
+  url: string;
+  fileName?: string;
+  duration?: string;
+  sizeFormatted?: string;
+  uploadedAt?: string;
+}
+
+export interface CourseNoteItem {
+  id: string;
+  title: string;
+  url?: string;
+  fileName?: string;
+  content?: string;
+  sizeFormatted?: string;
+  uploadedAt?: string;
+}
+
 export interface LawCourse {
   id: string;
   title: string;
   exam: string;
+  batchId?: string;
+  batchTitle?: string;
   badge?: string;
   badgeColor?: string;
   unitsCount?: string;
@@ -34,6 +56,8 @@ export interface LawCourse {
   currentLesson?: string;
   syllabus?: CourseSyllabusUnit[];
   quiz?: CourseQuizQuestion[];
+  videos?: CourseVideoItem[];
+  notes?: CourseNoteItem[];
   isEnrolled?: boolean;
 }
 
@@ -620,7 +644,7 @@ export const academyApi = {
   async uploadFile(
     file: File | Blob,
     filename: string,
-    category: "documents" | "audio" | "exhibits" | "books" | "general" = "general"
+    category: "documents" | "audio" | "exhibits" | "books" | "videos" | "courses" | "general" = "general"
   ): Promise<{
     success: boolean;
     file?: {
@@ -657,7 +681,7 @@ export const academyApi = {
   async uploadBase64(
     base64Data: string,
     filename: string,
-    category: "documents" | "audio" | "exhibits" | "books" | "general" = "general"
+    category: "documents" | "audio" | "exhibits" | "books" | "videos" | "courses" | "general" = "general"
   ): Promise<{
     success: boolean;
     file?: {
@@ -768,6 +792,49 @@ export const academyApi = {
           const updated = [newC, ...list];
           localStorage.setItem("wakheel_academy_courses", JSON.stringify(updated));
           return { success: true, course: newC };
+        } catch {}
+      }
+      return { success: false };
+    }
+  },
+
+  async updateCourse(id: string, data: Partial<LawCourse>): Promise<{ success: boolean; course?: LawCourse }> {
+    try {
+      const res = await fetch(`${API_BASE_URL}/academy/courses/${id}`, {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${getAuthToken()}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(data),
+      });
+      if (!res.ok) throw new Error(`HTTP error ${res.status}`);
+      const json = await res.json();
+      if (json.success && json.course && typeof window !== "undefined") {
+        try {
+          const s = localStorage.getItem("wakheel_academy_courses");
+          const list: LawCourse[] = s ? JSON.parse(s) : [];
+          const updated = list.map((c) => (c.id === id ? json.course : c));
+          localStorage.setItem("wakheel_academy_courses", JSON.stringify(updated));
+        } catch {}
+      }
+      return json;
+    } catch (e) {
+      console.warn("academyApi.updateCourse offline/fallback:", e);
+      if (typeof window !== "undefined") {
+        try {
+          const s = localStorage.getItem("wakheel_academy_courses");
+          const list: LawCourse[] = s ? JSON.parse(s) : [];
+          let updatedCourse: LawCourse | undefined;
+          const updated = list.map((c) => {
+            if (c.id === id) {
+              updatedCourse = { ...c, ...data };
+              return updatedCourse;
+            }
+            return c;
+          });
+          localStorage.setItem("wakheel_academy_courses", JSON.stringify(updated));
+          if (updatedCourse) return { success: true, course: updatedCourse };
         } catch {}
       }
       return { success: false };

@@ -26,6 +26,7 @@ import {
   getCourses,
   getCourseById,
   createCourse,
+  updateCourse,
   deleteCourse,
   requestTuitionAccess,
   getTuitionRequests,
@@ -96,7 +97,7 @@ router.route("/stats").get(protect, getAcademyStats);
 
 // 8. Masterclass Law Courses & Curricula (/api/academy/courses)
 router.route("/courses").get(protect, getCourses).post(protect, requireTeacherOrAdmin, createCourse);
-router.route("/courses/:id").get(protect, getCourseById).delete(protect, requireTeacherOrAdmin, deleteCourse);
+router.route("/courses/:id").get(protect, getCourseById).put(protect, requireTeacherOrAdmin, updateCourse).delete(protect, requireTeacherOrAdmin, deleteCourse);
 
 // 9. Centralized Tuition Access & Chamber Requests (/api/academy/tuition)
 router.route("/tuition/request").post(protect, requestTuitionAccess);

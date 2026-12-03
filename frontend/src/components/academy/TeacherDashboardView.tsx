@@ -110,7 +110,7 @@ import { AcademyLiveToast } from "./AcademyLiveToast";
 import { AcademyLiveChamberModal } from "./AcademyLiveChamberModal";
 import { FacultySmartBoard, LessonPlanItem } from "./FacultySmartBoard";
 import { FacultyAiCopilot } from "./FacultyAiCopilot";
-import academyApi, { LawCourse, TuitionAccessRequest, LiveBatch, FacultyQuestion, clearAcademyStorage } from "../../lib/academyApi";
+import academyApi, { LawCourse, CourseVideoItem, CourseNoteItem, TuitionAccessRequest, LiveBatch, FacultyQuestion, clearAcademyStorage } from "../../lib/academyApi";
 
 interface TeacherDashboardProps {
   onSwitchToStudent?: () => void;
@@ -1101,11 +1101,24 @@ export function TeacherDashboardView({
   const [showAuthorCourseModal, setShowAuthorCourseModal] = useState(false);
   const [newCourseTitle, setNewCourseTitle] = useState("");
   const [newCourseExam, setNewCourseExam] = useState("CLAT 2027 (NLUs)");
+  const [newCourseBatchId, setNewCourseBatchId] = useState("");
   const [newCourseCategory, setNewCourseCategory] = useState("Constitutional Law");
   const [newCourseInstructor, setNewCourseInstructor] = useState("Prof. Dr. Rajesh Varma");
   const [newCourseDesc, setNewCourseDesc] = useState("");
   const [newCourseUnits, setNewCourseUnits] = useState("10 Sections");
   const [newCourseDuration, setNewCourseDuration] = useState("12h 00m");
+  const [newCourseVideos, setNewCourseVideos] = useState<CourseVideoItem[]>([]);
+  const [newCourseNotes, setNewCourseNotes] = useState<CourseNoteItem[]>([]);
+  const [newCourseVideoTitle, setNewCourseVideoTitle] = useState("");
+  const [newCourseNoteTitle, setNewCourseNoteTitle] = useState("");
+  const [newCourseNoteText, setNewCourseNoteText] = useState("");
+  const [isUploadingCourseMedia, setIsUploadingCourseMedia] = useState(false);
+  const [courseMediaError, setCourseMediaError] = useState("");
+  const [selectedCourseForManage, setSelectedCourseForManage] = useState<LawCourse | null>(null);
+  const courseVideoInputRef = useRef<HTMLInputElement | null>(null);
+  const courseNoteInputRef = useRef<HTMLInputElement | null>(null);
+  const manageVideoInputRef = useRef<HTMLInputElement | null>(null);
+  const manageNoteInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -1125,27 +1138,154 @@ export function TeacherDashboardView({
     };
   }, []);
 
+  const handleUploadCourseVideo = async (
+    file: File | null,
+    targetCourseId?: string
+  ) => {
+    if (!file) return;
+    setCourseMediaError("");
+    setIsUploadingCourseMedia(true);
+    try {
+      const res = await academyApi.uploadFile(file, file.name, "videos");
+      if (!res.success || !res.file) {
+        setCourseMediaError(res.message || "Video upload failed.");
+        setIsUploadingCourseMedia(false);
+        return;
+      }
+      const item: CourseVideoItem = {
+        id: `c_vid_${Date.now()}`,
+        title: newCourseVideoTitle.trim() || file.name.replace(/\.[^/.]+$/, "").replace(/[_-]+/g, " "),
+        url: res.file.fileUrl,
+        fileName: file.name,
+        duration: newCourseDuration || "Lecture",
+        sizeFormatted: res.file.sizeFormatted,
+        uploadedAt: new Date().toLocaleDateString("en-IN", { month: "short", day: "numeric" }),
+      };
+
+      if (targetCourseId && selectedCourseForManage) {
+        const nextVideos = [...(selectedCourseForManage.videos || []), item];
+        const nextSyllabus = [
+          ...(selectedCourseForManage.syllabus || []),
+          { unit: item.title, duration: item.duration || "Lecture", completed: false },
+        ];
+        const updRes = await academyApi.updateCourse(targetCourseId, {
+          videos: nextVideos,
+          syllabus: nextSyllabus,
+          totalUnits: nextSyllabus.length,
+          unitsCount: `${nextSyllabus.length} Sections`,
+        });
+        if (updRes.success && updRes.course) {
+          setCoursesList((prev) => prev.map((c) => (c.id === targetCourseId ? updRes.course! : c)));
+          setSelectedCourseForManage(updRes.course);
+        }
+      } else {
+        setNewCourseVideos((prev) => [...prev, item]);
+      }
+      setNewCourseVideoTitle("");
+      if (courseVideoInputRef.current) courseVideoInputRef.current.value = "";
+      if (manageVideoInputRef.current) manageVideoInputRef.current.value = "";
+    } catch (err: any) {
+      setCourseMediaError(err?.message || "Video upload failed.");
+    } finally {
+      setIsUploadingCourseMedia(false);
+    }
+  };
+
+  const handleUploadCourseNote = async (
+    file: File | null,
+    targetCourseId?: string
+  ) => {
+    if (!file && !newCourseNoteText.trim()) return;
+    setCourseMediaError("");
+    setIsUploadingCourseMedia(true);
+    try {
+      let fileUrl = "";
+      let sizeFormatted = "";
+      let textContent = newCourseNoteText.trim();
+
+      if (file) {
+        const ext = file.name.split(".").pop()?.toLowerCase() || "";
+        if ((ext === "txt" || ext === "md") && !textContent) {
+          try {
+            textContent = (await file.text()).slice(0, 20000);
+          } catch {}
+        }
+        const res = await academyApi.uploadFile(file, file.name, "documents");
+        if (!res.success || !res.file) {
+          setCourseMediaError(res.message || "Notes upload failed.");
+          setIsUploadingCourseMedia(false);
+          return;
+        }
+        fileUrl = res.file.fileUrl;
+        sizeFormatted = res.file.sizeFormatted;
+      }
+
+      const item: CourseNoteItem = {
+        id: `c_note_${Date.now()}`,
+        title:
+          newCourseNoteTitle.trim() ||
+          (file ? file.name.replace(/\.[^/.]+$/, "").replace(/[_-]+/g, " ") : "Course Study Note"),
+        url: fileUrl || undefined,
+        fileName: file?.name || undefined,
+        content: textContent || undefined,
+        sizeFormatted: sizeFormatted || undefined,
+        uploadedAt: new Date().toLocaleDateString("en-IN", { month: "short", day: "numeric" }),
+      };
+
+      if (targetCourseId && selectedCourseForManage) {
+        const nextNotes = [...(selectedCourseForManage.notes || []), item];
+        const updRes = await academyApi.updateCourse(targetCourseId, { notes: nextNotes });
+        if (updRes.success && updRes.course) {
+          setCoursesList((prev) => prev.map((c) => (c.id === targetCourseId ? updRes.course! : c)));
+          setSelectedCourseForManage(updRes.course);
+        }
+      } else {
+        setNewCourseNotes((prev) => [...prev, item]);
+      }
+      setNewCourseNoteTitle("");
+      setNewCourseNoteText("");
+      if (courseNoteInputRef.current) courseNoteInputRef.current.value = "";
+      if (manageNoteInputRef.current) manageNoteInputRef.current.value = "";
+    } catch (err: any) {
+      setCourseMediaError(err?.message || "Notes upload failed.");
+    } finally {
+      setIsUploadingCourseMedia(false);
+    }
+  };
+
   const handleAuthorCourse = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newCourseTitle.trim()) return;
+    if (!newCourseTitle.trim() || isUploadingCourseMedia) return;
+
+    const matchedBatch = teacherBatches.find((b) => b.id === newCourseBatchId);
+    const derivedSyllabus =
+      newCourseVideos.length > 0
+        ? newCourseVideos.map((v, i) => ({
+            unit: `Lesson ${i + 1}: ${v.title}`,
+            duration: v.duration || "Lecture",
+            completed: false,
+          }))
+        : [
+            { unit: "Unit 1: Foundational Framework & Statutory Overview", duration: "2h 30m", completed: false },
+          ];
 
     const coursePayload: Partial<LawCourse> = {
       title: newCourseTitle.trim(),
       exam: newCourseExam,
-      badge: "FACULTY VERIFIED",
+      batchId: matchedBatch?.id || "",
+      batchTitle: matchedBatch?.title || "",
+      badge: matchedBatch ? `BATCH: ${matchedBatch.title}` : "FACULTY VERIFIED",
       badgeColor: "amber",
-      unitsCount: newCourseUnits,
+      unitsCount: newCourseVideos.length > 0 ? `${newCourseVideos.length} Video Lessons` : newCourseUnits,
       description: newCourseDesc.trim() || `${newCourseTitle} structured curriculum masterclass.`,
       instructor: newCourseInstructor.trim(),
-      totalUnits: parseInt(newCourseUnits) || 10,
+      totalUnits: derivedSyllabus.length,
       completedUnits: 0,
       videoDuration: newCourseDuration,
       image: "/academy/explore-paper.png",
-      syllabus: [
-        { unit: "Unit 1: Foundational Framework & Statutory Overview", duration: "2h 30m", completed: false },
-        { unit: "Unit 2: Landmark Precedents & High Court Analysis", duration: "3h 15m", completed: false },
-        { unit: "Unit 3: Drafting & Practical Application Drills", duration: "2h 45m", completed: false },
-      ],
+      videos: newCourseVideos,
+      notes: newCourseNotes,
+      syllabus: derivedSyllabus,
       quiz: [
         {
           question: `What is the primary statutory foundation of ${newCourseTitle}?`,
@@ -1162,6 +1302,10 @@ export function TeacherDashboardView({
       setShowAuthorCourseModal(false);
       setNewCourseTitle("");
       setNewCourseDesc("");
+      setNewCourseBatchId("");
+      setNewCourseVideos([]);
+      setNewCourseNotes([]);
+      setCourseMediaError("");
     }
   };
 
@@ -4101,15 +4245,34 @@ export function TeacherDashboardView({
                             {course.title}
                           </h4>
                           <p className="text-xs text-zinc-500 line-clamp-2">{course.description}</p>
-                          <div className="text-xs text-zinc-400 pt-1">
-                            Instructor: <span className="text-zinc-700 dark:text-zinc-300 font-medium">{course.instructor || "Faculty"}</span>
+                          <div className="text-xs text-zinc-400 pt-1 space-y-1">
+                            <div>
+                              Instructor: <span className="text-zinc-700 dark:text-zinc-300 font-medium">{course.instructor || "Faculty"}</span>
+                            </div>
+                            {course.batchTitle && (
+                              <div className="text-[11px] font-mono text-amber-600 dark:text-amber-400 font-bold">
+                                Batch: {course.batchTitle}
+                              </div>
+                            )}
+                            <div className="flex items-center gap-3 text-[11px] font-mono text-zinc-500 pt-0.5">
+                              <span>{course.videos?.length || 0} Videos</span>
+                              <span>•</span>
+                              <span>{course.notes?.length || 0} Notes</span>
+                            </div>
                           </div>
                         </div>
 
-                        <div className="p-4 bg-zinc-50 dark:bg-zinc-950 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between">
-                          <span className="text-[11px] font-mono text-emerald-600 dark:text-emerald-400 font-bold">
-                            Live on Student Portal
-                          </span>
+                        <div className="p-4 bg-zinc-50 dark:bg-zinc-950 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between gap-2">
+                          <button
+                            onClick={() => {
+                              setCourseMediaError("");
+                              setSelectedCourseForManage(course);
+                            }}
+                            className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-black hover:text-white text-black font-bold text-[11px] transition-colors cursor-pointer flex items-center gap-1.5"
+                          >
+                            <Upload className="w-3.5 h-3.5" />
+                            <span>Manage Videos &amp; Notes</span>
+                          </button>
                           <button
                             onClick={() => handleDeleteCourse(course.id)}
                             className="p-1.5 rounded-lg border border-zinc-200 dark:border-zinc-800 hover:bg-rose-500 hover:text-white text-zinc-400 transition-colors cursor-pointer"
@@ -5569,17 +5732,36 @@ export function TeacherDashboardView({
                 </div>
               </div>
 
-              <div>
-                <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300 block mb-1">
-                  Lead Instructor
-                </label>
-                <input
-                  type="text"
-                  value={newCourseInstructor}
-                  onChange={(e) => setNewCourseInstructor(e.target.value)}
-                  placeholder="e.g. Prof. Dr. Rajesh Varma"
-                  className="w-full p-3 rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-amber-500"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300 block mb-1">
+                    Assign to Batch / Class Section
+                  </label>
+                  <select
+                    value={newCourseBatchId}
+                    onChange={(e) => setNewCourseBatchId(e.target.value)}
+                    className="w-full p-3 rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-amber-500"
+                  >
+                    <option value="">All Batches / Open Catalog</option>
+                    {teacherBatches.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.title} ({b.exam})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300 block mb-1">
+                    Lead Instructor
+                  </label>
+                  <input
+                    type="text"
+                    value={newCourseInstructor}
+                    onChange={(e) => setNewCourseInstructor(e.target.value)}
+                    placeholder="e.g. Prof. Dr. Rajesh Varma"
+                    className="w-full p-3 rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-amber-500"
+                  />
+                </div>
               </div>
 
               <div>
@@ -5587,13 +5769,119 @@ export function TeacherDashboardView({
                   Curriculum Overview &amp; Learning Objectives
                 </label>
                 <textarea
-                  rows={3}
+                  rows={2}
                   value={newCourseDesc}
                   onChange={(e) => setNewCourseDesc(e.target.value)}
                   placeholder="Describe the jurisprudential framework, target legal skills, and statutory depth..."
                   className="w-full p-3 rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs text-zinc-900 dark:text-white focus:outline-none focus:border-amber-500"
                 />
               </div>
+
+              {/* Upload Course Lecture Videos */}
+              <div className="p-3.5 rounded-2xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-mono font-bold text-amber-600 dark:text-amber-400 uppercase">
+                    Course Lecture Videos ({newCourseVideos.length})
+                  </span>
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={newCourseVideoTitle}
+                    onChange={(e) => setNewCourseVideoTitle(e.target.value)}
+                    placeholder="Video lesson title (optional)"
+                    className="flex-1 p-2 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-xs"
+                  />
+                  <input
+                    ref={courseVideoInputRef}
+                    type="file"
+                    accept="video/*,.mp4,.webm,.mov,.mkv"
+                    className="hidden"
+                    onChange={(e) => handleUploadCourseVideo(e.target.files?.[0] || null)}
+                  />
+                  <button
+                    type="button"
+                    disabled={isUploadingCourseMedia}
+                    onClick={() => courseVideoInputRef.current?.click()}
+                    className="px-3 py-2 rounded-xl bg-amber-500 hover:bg-black hover:text-white disabled:opacity-50 text-black font-bold text-xs cursor-pointer flex items-center gap-1.5 shrink-0"
+                  >
+                    <Video className="w-3.5 h-3.5" />
+                    <span>{isUploadingCourseMedia ? "Uploading..." : "Upload Video"}</span>
+                  </button>
+                </div>
+                {newCourseVideos.length > 0 && (
+                  <div className="space-y-1.5">
+                    {newCourseVideos.map((v) => (
+                      <div key={v.id} className="flex items-center justify-between text-xs p-2 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
+                        <span className="font-semibold truncate">{v.title} {v.sizeFormatted ? `(${v.sizeFormatted})` : ""}</span>
+                        <button
+                          type="button"
+                          onClick={() => setNewCourseVideos((prev) => prev.filter((item) => item.id !== v.id))}
+                          className="text-rose-500 hover:underline text-[11px] font-bold cursor-pointer ml-2"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Upload Course Study Notes */}
+              <div className="p-3.5 rounded-2xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-mono font-bold text-amber-600 dark:text-amber-400 uppercase">
+                    Course Study Notes &amp; PDFs ({newCourseNotes.length})
+                  </span>
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={newCourseNoteTitle}
+                    onChange={(e) => setNewCourseNoteTitle(e.target.value)}
+                    placeholder="Notes title (optional)"
+                    className="flex-1 p-2 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-xs"
+                  />
+                  <input
+                    ref={courseNoteInputRef}
+                    type="file"
+                    accept=".pdf,.doc,.docx,.txt,.md"
+                    className="hidden"
+                    onChange={(e) => handleUploadCourseNote(e.target.files?.[0] || null)}
+                  />
+                  <button
+                    type="button"
+                    disabled={isUploadingCourseMedia}
+                    onClick={() => courseNoteInputRef.current?.click()}
+                    className="px-3 py-2 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-black hover:bg-amber-500 hover:text-black disabled:opacity-50 font-bold text-xs cursor-pointer flex items-center gap-1.5 shrink-0"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>Upload Notes</span>
+                  </button>
+                </div>
+                {newCourseNotes.length > 0 && (
+                  <div className="space-y-1.5">
+                    {newCourseNotes.map((n) => (
+                      <div key={n.id} className="flex items-center justify-between text-xs p-2 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
+                        <span className="font-semibold truncate">{n.title} {n.sizeFormatted ? `(${n.sizeFormatted})` : ""}</span>
+                        <button
+                          type="button"
+                          onClick={() => setNewCourseNotes((prev) => prev.filter((item) => item.id !== n.id))}
+                          className="text-rose-500 hover:underline text-[11px] font-bold cursor-pointer ml-2"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {courseMediaError && (
+                <div className="px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-[11px] font-semibold text-rose-600 dark:text-rose-400">
+                  {courseMediaError}
+                </div>
+              )}
 
               <div className="flex justify-end gap-2 pt-2">
                 <button
@@ -5605,12 +5893,162 @@ export function TeacherDashboardView({
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-black hover:text-white text-black font-extrabold text-xs transition-all shadow-xs cursor-pointer"
+                  disabled={isUploadingCourseMedia}
+                  className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-black hover:text-white disabled:opacity-50 text-black font-extrabold text-xs transition-all shadow-xs cursor-pointer"
                 >
                   Publish Masterclass
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* MANAGE COURSE VIDEOS & NOTES MODAL */}
+      {selectedCourseForManage && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-2xl bg-white dark:bg-zinc-900 rounded-3xl p-6 border border-zinc-200/80 dark:border-zinc-800 shadow-2xl relative space-y-5 max-h-[90vh] overflow-y-auto">
+            <button
+              onClick={() => setSelectedCourseForManage(null)}
+              className="absolute top-4 right-4 text-zinc-400 hover:text-black dark:hover:text-white cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <div>
+              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-amber-500 text-black uppercase">
+                Course Content Manager
+              </span>
+              <h3 className="text-lg font-bold text-zinc-900 dark:text-white mt-1">
+                {selectedCourseForManage.title}
+              </h3>
+              {selectedCourseForManage.batchTitle && (
+                <p className="text-xs text-amber-600 dark:text-amber-400 font-mono font-bold">
+                  Assigned Batch: {selectedCourseForManage.batchTitle}
+                </p>
+              )}
+            </div>
+
+            {/* Add Video */}
+            <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-3">
+              <div className="text-xs font-bold text-zinc-900 dark:text-white flex items-center justify-between">
+                <span>Lecture Videos ({selectedCourseForManage.videos?.length || 0})</span>
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={newCourseVideoTitle}
+                  onChange={(e) => setNewCourseVideoTitle(e.target.value)}
+                  placeholder="Lesson / Video Title"
+                  className="flex-1 p-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-xs"
+                />
+                <input
+                  ref={manageVideoInputRef}
+                  type="file"
+                  accept="video/*,.mp4,.webm,.mov,.mkv"
+                  className="hidden"
+                  onChange={(e) => handleUploadCourseVideo(e.target.files?.[0] || null, selectedCourseForManage.id)}
+                />
+                <button
+                  type="button"
+                  disabled={isUploadingCourseMedia}
+                  onClick={() => manageVideoInputRef.current?.click()}
+                  className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-black hover:text-white disabled:opacity-50 text-black font-bold text-xs cursor-pointer flex items-center gap-1.5"
+                >
+                  <Video className="w-3.5 h-3.5" />
+                  <span>{isUploadingCourseMedia ? "Uploading..." : "Upload Video"}</span>
+                </button>
+              </div>
+              {(selectedCourseForManage.videos || []).map((v) => (
+                <div key={v.id} className="p-3 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-2">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="font-bold">{v.title}</span>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const nextVideos = (selectedCourseForManage.videos || []).filter((item) => item.id !== v.id);
+                        const res = await academyApi.updateCourse(selectedCourseForManage.id, { videos: nextVideos });
+                        if (res.success && res.course) {
+                          setCoursesList((prev) => prev.map((c) => (c.id === selectedCourseForManage.id ? res.course! : c)));
+                          setSelectedCourseForManage(res.course);
+                        }
+                      }}
+                      className="text-rose-500 hover:underline font-bold cursor-pointer"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                  <video src={v.url} controls className="w-full max-h-48 rounded-lg bg-black" />
+                </div>
+              ))}
+            </div>
+
+            {/* Add Notes */}
+            <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-3">
+              <div className="text-xs font-bold text-zinc-900 dark:text-white">
+                Course Study Notes ({selectedCourseForManage.notes?.length || 0})
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={newCourseNoteTitle}
+                  onChange={(e) => setNewCourseNoteTitle(e.target.value)}
+                  placeholder="Note / Handout Title"
+                  className="flex-1 p-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-xs"
+                />
+                <input
+                  ref={manageNoteInputRef}
+                  type="file"
+                  accept=".pdf,.doc,.docx,.txt,.md"
+                  className="hidden"
+                  onChange={(e) => handleUploadCourseNote(e.target.files?.[0] || null, selectedCourseForManage.id)}
+                />
+                <button
+                  type="button"
+                  disabled={isUploadingCourseMedia}
+                  onClick={() => manageNoteInputRef.current?.click()}
+                  className="px-4 py-2 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-black hover:bg-amber-500 hover:text-black disabled:opacity-50 font-bold text-xs cursor-pointer flex items-center gap-1.5"
+                >
+                  <Upload className="w-3.5 h-3.5" />
+                  <span>Upload Notes</span>
+                </button>
+              </div>
+              {(selectedCourseForManage.notes || []).map((n) => (
+                <div key={n.id} className="p-3 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-between text-xs gap-2">
+                  <div className="min-w-0">
+                    <div className="font-bold truncate">{n.title}</div>
+                    {n.fileName && <div className="text-[11px] text-zinc-500 font-mono truncate">{n.fileName}</div>}
+                  </div>
+                  <div className="flex items-center gap-3 shrink-0">
+                    {n.url && (
+                      <a href={n.url} target="_blank" rel="noopener noreferrer" className="text-amber-600 dark:text-amber-400 font-bold hover:underline">
+                        Open ↗
+                      </a>
+                    )}
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const nextNotes = (selectedCourseForManage.notes || []).filter((item) => item.id !== n.id);
+                        const res = await academyApi.updateCourse(selectedCourseForManage.id, { notes: nextNotes });
+                        if (res.success && res.course) {
+                          setCoursesList((prev) => prev.map((c) => (c.id === selectedCourseForManage.id ? res.course! : c)));
+                          setSelectedCourseForManage(res.course);
+                        }
+                      }}
+                      className="text-rose-500 hover:underline font-bold cursor-pointer"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {courseMediaError && (
+              <div className="px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-[11px] font-semibold text-rose-600 dark:text-rose-400">
+                {courseMediaError}
+              </div>
+            )}
           </div>
         </div>
       )}

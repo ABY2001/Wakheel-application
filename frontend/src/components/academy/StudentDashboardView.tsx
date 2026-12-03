@@ -1131,7 +1131,52 @@ export function StudentDashboardView({
   const [selectedCourseForPortal, setSelectedCourseForPortal] = useState<any | null>(null);
   const [portalTab, setPortalTab] = useState<"video" | "notes" | "quiz" | "forum">("video");
   const [portalVideoPlaying, setPortalVideoPlaying] = useState(false);
+  const [portalActiveVideoIdx, setPortalActiveVideoIdx] = useState(0);
+  const [portalActiveNoteIdx, setPortalActiveNoteIdx] = useState(0);
+  const [portalSidebarOpen, setPortalSidebarOpen] = useState(true);
+  const [portalCompletedMap, setPortalCompletedMap] = useState<Record<string, string[]>>(() => {
+    if (typeof window === "undefined") return {};
+    try {
+      const s = localStorage.getItem("wakheel_course_completed_v1");
+      return s ? JSON.parse(s) : {};
+    } catch {
+      return {};
+    }
+  });
   const [portalPlaybackSpeed, setPortalPlaybackSpeed] = useState(1);
+
+  const markCourseItemCompleted = (courseId: string, itemKey: string) => {
+    setPortalCompletedMap((prev) => {
+      const existing = prev[courseId] || [];
+      if (existing.includes(itemKey)) return prev;
+      const next = { ...prev, [courseId]: [...existing, itemKey] };
+      try {
+        localStorage.setItem("wakheel_course_completed_v1", JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
+
+  const downloadCourseNoteFile = async (url?: string, fileName?: string, fallbackTitle?: string) => {
+    if (!url) return;
+    const name = fileName || `${(fallbackTitle || "course_note").replace(/[^a-zA-Z0-9_-]/g, "_")}.pdf`;
+    try {
+      const res = await fetch(url);
+      if (res.ok) {
+        const blob = await res.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = blobUrl;
+        a.download = name;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(blobUrl);
+        return;
+      }
+    } catch {}
+    window.open(url, "_blank", "noopener,noreferrer");
+  };
   const [portalQuizAnswers, setPortalQuizAnswers] = useState<Record<number, number>>({});
   const [portalQuizSubmitted, setPortalQuizSubmitted] = useState(false);
 
@@ -4462,6 +4507,9 @@ export function StudentDashboardView({
                           setSelectedCourseForPortal(course);
                           setPortalTab("video");
                           setPortalVideoPlaying(false);
+                          setPortalActiveVideoIdx(0);
+                          setPortalActiveNoteIdx(0);
+                          setPortalSidebarOpen(true);
                           setPortalQuizAnswers({});
                           setPortalQuizSubmitted(false);
                         }}
@@ -4483,14 +4531,28 @@ export function StudentDashboardView({
                           </div>
                         </div>
 
-                        {/* Card Body - Exactly 2 Clean Lines matching Wakheel */}
-                        <div className="p-4 sm:p-5 space-y-1">
-                          <h3 className="text-base font-bold text-black dark:text-white line-clamp-1 group-hover:text-amber-500 transition-colors">
-                            {course.title}
-                          </h3>
-                          <p className="text-xs text-zinc-400 dark:text-zinc-500 font-medium">
-                            {course.dateAdded || course.instructor || "Active Masterclass"}
-                          </p>
+                        {/* Card Body */}
+                        <div className="p-4 sm:p-5 space-y-2 flex-1 flex flex-col justify-between">
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              {course.batchTitle && (
+                                <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[10px] font-mono font-bold">
+                                  Batch: {course.batchTitle}
+                                </span>
+                              )}
+                              {course.batchId && enrolledBatchIds.includes(course.batchId) && (
+                                <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-[10px] font-mono font-bold">
+                                  Batch Enrolled ✓
+                                </span>
+                              )}
+                            </div>
+                            <h3 className="text-base font-bold text-black dark:text-white line-clamp-1 group-hover:text-amber-500 transition-colors">
+                              {course.title}
+                            </h3>
+                            <p className="text-xs text-zinc-400 dark:text-zinc-500 font-medium">
+                              {course.instructor || "Active Masterclass"} • {course.videos?.length || 0} Videos • {course.notes?.length || 0} Notes
+                            </p>
+                          </div>
                         </div>
                       </div>
                     ))}
@@ -10194,13 +10256,64 @@ export function StudentDashboardView({
       {/* ============================================================== */}
       {/* 7. Wakheel COURSE LEARNING PORTAL MODAL (OPEN PORTAL >)          */}
       {/* ============================================================== */}
-      {selectedCourseForPortal && (
-        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6 overflow-y-auto">
-          <div className="w-full max-w-4xl bg-white dark:bg-zinc-950 rounded-3xl border border-zinc-200 dark:border-zinc-800 shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+      {selectedCourseForPortal && (() => {
+        const portalVideos: any[] = selectedCourseForPortal.videos || [];
+        const portalNotes: any[] = selectedCourseForPortal.notes || [];
+        const curriculumEntries: Array<{ key: string; kind: "video" | "note"; index: number; title: string; subtitle?: string }> = [];
+        const maxLen = Math.max(portalVideos.length, portalNotes.length);
+        for (let i = 0; i < maxLen; i++) {
+          if (portalVideos[i]) {
+            curriculumEntries.push({
+              key: `video_${portalVideos[i].id || i}`,
+              kind: "video",
+              index: i,
+              title: portalVideos[i].title || `Lecture ${i + 1}`,
+              subtitle: portalVideos[i].sizeFormatted || portalVideos[i].duration || "Video",
+            });
+          }
+          if (portalNotes[i]) {
+            curriculumEntries.push({
+              key: `note_${portalNotes[i].id || i}`,
+              kind: "note",
+              index: i,
+              title: portalNotes[i].title || `Lecture ${i + 1} Notes`,
+              subtitle: portalNotes[i].fileName || portalNotes[i].sizeFormatted || "Notes",
+            });
+          }
+        }
+        const completedKeys = portalCompletedMap[selectedCourseForPortal.id] || [];
+        const completedCount = curriculumEntries.filter((e) => completedKeys.includes(e.key)).length;
+        const progressPct = curriculumEntries.length > 0 ? Math.round((completedCount / curriculumEntries.length) * 100) : 0;
+        const currentEntryIdx = curriculumEntries.findIndex(
+          (e) =>
+            (portalTab === "video" && e.kind === "video" && e.index === portalActiveVideoIdx) ||
+            (portalTab === "notes" && e.kind === "note" && e.index === portalActiveNoteIdx)
+        );
+        const goToEntry = (entry: (typeof curriculumEntries)[number]) => {
+          if (entry.kind === "video") {
+            setPortalTab("video");
+            setPortalActiveVideoIdx(entry.index);
+          } else {
+            setPortalTab("notes");
+            setPortalActiveNoteIdx(entry.index);
+          }
+        };
+
+        return (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
+          <div className="w-full max-w-6xl bg-white dark:bg-zinc-950 rounded-3xl border border-zinc-200 dark:border-zinc-800 shadow-2xl overflow-hidden flex flex-col h-[90vh]">
             {/* Modal Top Bar */}
-            <div className="p-4 bg-zinc-950 text-white border-b border-zinc-800 flex items-center justify-between shrink-0">
+            <div className="px-4 py-3 bg-zinc-950 text-white border-b border-zinc-800 flex items-center justify-between gap-3 shrink-0">
               <div className="flex items-center gap-3 min-w-0">
-                <span className="px-2 py-0.5 rounded bg-amber-500 text-black font-mono font-black text-[10px] uppercase shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setPortalSidebarOpen((prev) => !prev)}
+                  className="p-2 rounded-xl text-zinc-300 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer shrink-0"
+                  title="Toggle curriculum sidebar"
+                >
+                  <Menu className="w-4 h-4" />
+                </button>
+                <span className="px-2 py-0.5 rounded bg-amber-500 text-black font-mono font-black text-[10px] uppercase shrink-0 hidden sm:inline-block">
                   {selectedCourseForPortal.badge}
                 </span>
                 <div className="min-w-0">
@@ -10208,120 +10321,235 @@ export function StudentDashboardView({
                     {selectedCourseForPortal.title}
                   </h3>
                   <p className="text-[11px] text-zinc-400 font-mono truncate">
-                    {selectedCourseForPortal.instructor} • {selectedCourseForPortal.videoDuration}
+                    {selectedCourseForPortal.instructor} • {portalVideos.length} Videos • {portalNotes.length} Notes
+                    {selectedCourseForPortal.batchTitle ? ` • Batch: ${selectedCourseForPortal.batchTitle}` : ""}
                   </p>
                 </div>
               </div>
-              <button
-                onClick={() => setSelectedCourseForPortal(null)}
-                className="p-2 rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer shrink-0 ml-2"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              <div className="flex items-center gap-2 shrink-0">
+                {currentEntryIdx > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => goToEntry(curriculumEntries[currentEntryIdx - 1])}
+                    className="hidden md:inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-zinc-700 text-xs font-bold text-zinc-200 hover:bg-zinc-800 cursor-pointer"
+                  >
+                    <ChevronLeft className="w-3.5 h-3.5" />
+                    <span>Previous</span>
+                  </button>
+                )}
+                {currentEntryIdx >= 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const cur = curriculumEntries[currentEntryIdx];
+                      if (cur) markCourseItemCompleted(selectedCourseForPortal.id, cur.key);
+                      if (currentEntryIdx + 1 < curriculumEntries.length) {
+                        goToEntry(curriculumEntries[currentEntryIdx + 1]);
+                      }
+                    }}
+                    className="hidden sm:inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold cursor-pointer"
+                  >
+                    <span>{currentEntryIdx + 1 < curriculumEntries.length ? "Complete & Continue" : "Mark Completed"}</span>
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                )}
+                <button
+                  onClick={() => handleToggleEnrollCourse(selectedCourseForPortal.id)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-extrabold transition-colors cursor-pointer ${
+                    enrolledCourseIds.includes(selectedCourseForPortal.id)
+                      ? "bg-emerald-500 text-black"
+                      : "bg-amber-500 hover:bg-white text-black"
+                  }`}
+                >
+                  {enrolledCourseIds.includes(selectedCourseForPortal.id) ? "Enrolled ✓" : "Enroll in Course"}
+                </button>
+                <button
+                  onClick={() => setSelectedCourseForPortal(null)}
+                  className="p-2 rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition-colors cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
             </div>
 
-            {/* Modal Tabs Bar */}
-            <div className="px-4 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/60 flex items-center gap-2 overflow-x-auto scrollbar-none shrink-0">
-              <button
-                onClick={() => setPortalTab("video")}
-                className={`py-3 px-3 text-xs font-bold border-b-2 transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
-                  portalTab === "video"
-                    ? "border-amber-500 text-black dark:text-white"
-                    : "border-transparent text-zinc-500 hover:text-black dark:hover:text-white"
-                }`}
-              >
-                <Video className="w-3.5 h-3.5 text-amber-500" />
-                <span>Classroom Lecture</span>
-              </button>
-              <button
-                onClick={() => setPortalTab("notes")}
-                className={`py-3 px-3 text-xs font-bold border-b-2 transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
-                  portalTab === "notes"
-                    ? "border-amber-500 text-black dark:text-white"
-                    : "border-transparent text-zinc-500 hover:text-black dark:hover:text-white"
-                }`}
-              >
-                <FileText className="w-3.5 h-3.5 text-amber-500" />
-                <span>Bare Act Study Notes</span>
-              </button>
-              <button
-                onClick={() => setPortalTab("quiz")}
-                className={`py-3 px-3 text-xs font-bold border-b-2 transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
-                  portalTab === "quiz"
-                    ? "border-amber-500 text-black dark:text-white"
-                    : "border-transparent text-zinc-500 hover:text-black dark:hover:text-white"
-                }`}
-              >
-                <CheckSquare className="w-3.5 h-3.5 text-amber-500" />
-                <span>Chapter Practice Quiz</span>
-              </button>
-              <button
-                onClick={() => setPortalTab("forum")}
-                className={`py-3 px-3 text-xs font-bold border-b-2 transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
-                  portalTab === "forum"
-                    ? "border-amber-500 text-black dark:text-white"
-                    : "border-transparent text-zinc-500 hover:text-black dark:hover:text-white"
-                }`}
-              >
-                <Users className="w-3.5 h-3.5 text-amber-500" />
-                <span>Faculty Discussion</span>
-              </button>
-            </div>
-
-            {/* Modal Body Content */}
-            <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6">
-              {portalTab === "video" && (
-                <div className="space-y-5">
-                  {/* Video Player Mockup */}
-                  <div className="relative aspect-video rounded-2xl overflow-hidden bg-black border border-zinc-800 shadow-lg flex flex-col justify-between p-4 group">
-                    <img
-                      src={selectedCourseForPortal.image}
-                      alt={selectedCourseForPortal.title}
-                      className="absolute inset-0 w-full h-full object-cover opacity-40 group-hover:scale-102 transition-transform duration-500"
-                    />
-                    <div className="absolute inset-0 bg-gradient-to-t from-black via-transparent to-black/60" />
-
-                    {/* Top Status */}
-                    <div className="relative z-10 flex items-center justify-between text-xs text-white">
-                      <span className="px-2 py-0.5 rounded bg-amber-500 text-black font-mono font-bold text-[10px]">
-                        LIVE STREAM RECORDING
-                      </span>
-                      <span className="font-mono text-zinc-400">1080p 60fps • Wakheel HD</span>
+            {/* Two-Column LMS Body: Left Curriculum Sidebar + Right Content Pane */}
+            <div className="flex-1 flex overflow-hidden">
+              {portalSidebarOpen && (
+                <aside className="w-64 sm:w-72 border-r border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/70 flex flex-col shrink-0 overflow-hidden">
+                  {/* Progress Bar */}
+                  <div className="p-4 border-b border-zinc-200 dark:border-zinc-800 space-y-2">
+                    <div className="w-full h-1.5 rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden">
+                      <div
+                        className="h-full bg-indigo-600 transition-all duration-300"
+                        style={{ width: `${progressPct}%` }}
+                      />
                     </div>
-
-                    {/* Center Play Button */}
-                    <div className="relative z-10 flex items-center justify-center">
-                      <button
-                        onClick={() => setPortalVideoPlaying((prev) => !prev)}
-                        className="w-16 h-16 rounded-full bg-amber-500 hover:bg-white text-black flex items-center justify-center shadow-2xl transition-transform hover:scale-110 cursor-pointer"
-                      >
-                        <Play className="w-7 h-7 fill-black ml-1 text-black" />
-                      </button>
-                    </div>
-
-                    {/* Bottom Controls Bar */}
-                    <div className="relative z-10 bg-black/70 backdrop-blur-md rounded-xl p-2.5 flex items-center justify-between text-white text-xs gap-3">
-                      <div className="flex items-center gap-3">
-                        <span className="font-mono text-[11px] text-zinc-300">14:20 / 48:30</span>
-                        <div className="w-24 sm:w-48 h-1.5 rounded-full bg-zinc-700 overflow-hidden">
-                          <div className="h-full bg-amber-500 w-[30%]" />
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-2">
-                        <button
-                          onClick={() =>
-                            setPortalPlaybackSpeed((prev) => (prev === 1 ? 1.5 : prev === 1.5 ? 2 : 1))
-                          }
-                          className="px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 font-mono text-[10px] font-bold cursor-pointer"
-                        >
-                          {portalPlaybackSpeed}x
-                        </button>
-                        <Volume2 className="w-4 h-4 text-zinc-400" />
-                        <Maximize2 className="w-4 h-4 text-zinc-400 cursor-pointer" />
-                      </div>
+                    <div className="text-[11px] font-bold text-zinc-600 dark:text-zinc-300">
+                      {progressPct}% completed ({completedCount}/{curriculumEntries.length || 0})
                     </div>
                   </div>
+
+                  {/* Course Discussions Shortcut */}
+                  <button
+                    type="button"
+                    onClick={() => setPortalTab("forum")}
+                    className={`px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between text-xs font-bold transition-colors cursor-pointer ${
+                      portalTab === "forum"
+                        ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                        : "text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                    }`}
+                  >
+                    <span className="flex items-center gap-2">
+                      <MessageSquare className="w-3.5 h-3.5 text-indigo-500" />
+                      <span>Course Discussions</span>
+                    </span>
+                    <ChevronRight className="w-3.5 h-3.5 opacity-60" />
+                  </button>
+
+                  {/* Curriculum Items (Videos + Notes) */}
+                  <div className="flex-1 overflow-y-auto divide-y divide-zinc-200/60 dark:divide-zinc-800/60">
+                    {curriculumEntries.length === 0 ? (
+                      <div className="p-4 text-xs text-zinc-500">
+                        No videos or notes uploaded yet.
+                      </div>
+                    ) : (
+                      curriculumEntries.map((entry) => {
+                        const isActive =
+                          (portalTab === "video" && entry.kind === "video" && entry.index === portalActiveVideoIdx) ||
+                          (portalTab === "notes" && entry.kind === "note" && entry.index === portalActiveNoteIdx);
+                        const isDone = completedKeys.includes(entry.key);
+                        return (
+                          <button
+                            key={entry.key}
+                            type="button"
+                            onClick={() => goToEntry(entry)}
+                            className={`w-full px-4 py-3 text-left flex items-start gap-2.5 transition-colors cursor-pointer ${
+                              isActive
+                                ? "bg-white dark:bg-zinc-950 border-l-4 border-l-amber-500"
+                                : "hover:bg-zinc-100 dark:hover:bg-zinc-800/60"
+                            }`}
+                          >
+                            <div className="relative shrink-0 mt-0.5">
+                              {entry.kind === "video" ? (
+                                <Video className={`w-4 h-4 ${isActive ? "text-amber-500" : "text-zinc-500"}`} />
+                              ) : (
+                                <FileText className={`w-4 h-4 ${isActive ? "text-amber-500" : "text-zinc-500"}`} />
+                              )}
+                              {isDone && (
+                                <CheckCircle2 className="w-3 h-3 text-emerald-500 bg-white dark:bg-zinc-900 rounded-full absolute -bottom-1 -right-1" />
+                              )}
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className={`text-xs leading-snug line-clamp-2 ${isActive ? "font-bold text-black dark:text-white" : "font-medium text-zinc-700 dark:text-zinc-300"}`}>
+                                {entry.title}
+                              </div>
+                              <div className="text-[10px] font-mono text-zinc-400 mt-0.5">
+                                {entry.kind === "video" ? "Video" : "Notes"} • {entry.subtitle}
+                              </div>
+                            </div>
+                          </button>
+                        );
+                      })
+                    )}
+
+                    {/* Chapter Practice Quiz */}
+                    <button
+                      type="button"
+                      onClick={() => setPortalTab("quiz")}
+                      className={`w-full px-4 py-3 text-left flex items-center gap-2.5 transition-colors cursor-pointer ${
+                        portalTab === "quiz"
+                          ? "bg-white dark:bg-zinc-950 border-l-4 border-l-amber-500 font-bold"
+                          : "hover:bg-zinc-100 dark:hover:bg-zinc-800/60"
+                      }`}
+                    >
+                      <CheckSquare className="w-4 h-4 text-amber-500 shrink-0" />
+                      <span className="text-xs text-zinc-700 dark:text-zinc-300">
+                        Chapter Practice Quiz ({selectedCourseForPortal.quiz?.length || 0})
+                      </span>
+                    </button>
+                  </div>
+                </aside>
+              )}
+
+              {/* Modal Body Content */}
+              <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6">
+              {portalTab === "video" && (
+                <div className="space-y-5">
+                  {selectedCourseForPortal.videos && selectedCourseForPortal.videos.length > 0 ? (
+                    (() => {
+                      const activeVideo =
+                        selectedCourseForPortal.videos[portalActiveVideoIdx] ||
+                        selectedCourseForPortal.videos[0];
+                      return (
+                        <div className="space-y-4">
+                          <div className="relative aspect-video rounded-2xl overflow-hidden bg-black border border-zinc-800 shadow-lg">
+                            <video
+                              key={activeVideo.url}
+                              src={activeVideo.url}
+                              controls
+                              playsInline
+                              className="w-full h-full object-contain bg-black"
+                            />
+                          </div>
+                          <div className="flex items-center justify-between gap-2 px-1">
+                            <div>
+                              <h4 className="text-sm font-black text-black dark:text-white">
+                                {activeVideo.title}
+                              </h4>
+                              <p className="text-[11px] font-mono text-zinc-500">
+                                {activeVideo.fileName || "Uploaded Lecture"} {activeVideo.sizeFormatted ? `• ${activeVideo.sizeFormatted}` : ""}
+                              </p>
+                            </div>
+                            <a
+                              href={activeVideo.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-xs font-bold text-amber-600 dark:text-amber-400 hover:underline shrink-0"
+                            >
+                              Open Video ↗
+                            </a>
+                          </div>
+                          <div className="space-y-2">
+                            <h5 className="text-xs font-mono font-bold uppercase text-zinc-500">
+                              Course Lecture Videos ({selectedCourseForPortal.videos.length})
+                            </h5>
+                            <div className="space-y-2">
+                              {selectedCourseForPortal.videos.map((vid: any, idx: number) => (
+                                <button
+                                  key={vid.id || idx}
+                                  type="button"
+                                  onClick={() => setPortalActiveVideoIdx(idx)}
+                                  className={`w-full p-3 rounded-xl border text-left flex items-center justify-between gap-3 text-xs transition-all cursor-pointer ${
+                                    idx === portalActiveVideoIdx
+                                      ? "bg-amber-500/15 border-amber-500 text-black dark:text-white font-bold"
+                                      : "bg-white dark:bg-zinc-950 border-zinc-200 dark:border-zinc-800 hover:border-amber-400"
+                                  }`}
+                                >
+                                  <div className="flex items-center gap-2.5 min-w-0">
+                                    <Play className="w-4 h-4 text-amber-500 shrink-0" />
+                                    <span className="truncate">{idx + 1}. {vid.title}</span>
+                                  </div>
+                                  <span className="text-[11px] font-mono text-zinc-500 shrink-0">
+                                    {vid.sizeFormatted || vid.duration || "Video"}
+                                  </span>
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })()
+                  ) : (
+                    <div className="aspect-video rounded-2xl bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex flex-col items-center justify-center p-6 text-center space-y-2">
+                      <Video className="w-10 h-10 text-zinc-400" />
+                      <h4 className="text-sm font-bold text-black dark:text-white">
+                        No Lecture Videos Uploaded Yet
+                      </h4>
+                      <p className="text-xs text-zinc-500 max-w-sm">
+                        Videos uploaded by faculty for this course will stream directly here.
+                      </p>
+                    </div>
+                  )}
 
                   {/* Active Lesson & Syllabus Units Tree */}
                   <div className="space-y-3">
@@ -10364,38 +10592,70 @@ export function StudentDashboardView({
 
               {portalTab === "notes" && (
                 <div className="space-y-4">
-                  <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between">
-                    <div>
-                      <h4 className="text-sm font-black text-black dark:text-white">
-                        High-Yield Statutory Compendium &amp; Case Tables
+                  {selectedCourseForPortal.notes && selectedCourseForPortal.notes.length > 0 ? (
+                    (() => {
+                      const note =
+                        selectedCourseForPortal.notes[portalActiveNoteIdx] ||
+                        selectedCourseForPortal.notes[0];
+                      return (
+                        <div className="p-4 sm:p-5 rounded-2xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-4">
+                          <div className="flex items-center justify-between gap-3">
+                            <div className="min-w-0">
+                              <h4 className="text-base font-black text-black dark:text-white truncate">
+                                {note.title}
+                              </h4>
+                              <p className="text-xs font-mono text-zinc-500 truncate">
+                                {note.fileName || "Study Material"} {note.sizeFormatted ? `• ${note.sizeFormatted}` : ""}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              {note.url && (
+                                <a
+                                  href={note.url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="px-3 py-1.5 rounded-xl border border-zinc-200 dark:border-zinc-700 text-xs font-bold hover:border-amber-500"
+                                >
+                                  Open ↗
+                                </a>
+                              )}
+                              {note.url && (
+                                <button
+                                  onClick={() => downloadCourseNoteFile(note.url, note.fileName, note.title)}
+                                  className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-black hover:text-white text-black font-extrabold text-xs flex items-center gap-1.5 transition-all cursor-pointer shadow-xs"
+                                >
+                                  <Download className="w-3.5 h-3.5" />
+                                  <span>Download</span>
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                          {note.url && note.url.toLowerCase().endsWith(".pdf") && (
+                            <iframe
+                              src={note.url}
+                              title={note.title}
+                              className="w-full h-[60vh] rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white"
+                            />
+                          )}
+                          {note.content && (
+                            <pre className="p-4 rounded-xl bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs font-mono text-zinc-700 dark:text-zinc-300 whitespace-pre-wrap max-h-[60vh] overflow-y-auto">
+                              {note.content}
+                            </pre>
+                          )}
+                        </div>
+                      );
+                    })()
+                  ) : (
+                    <div className="p-10 rounded-2xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-center space-y-2">
+                      <FileText className="w-8 h-8 text-zinc-400 mx-auto" />
+                      <h4 className="text-sm font-bold text-black dark:text-white">
+                        No Course Notes Uploaded Yet
                       </h4>
-                      <p className="text-xs text-zinc-600 dark:text-zinc-400">
-                        Curated summaries of amendments, landmark bench ratios, and section mappings.
+                      <p className="text-xs text-zinc-500">
+                        Study notes, PDFs, and handouts uploaded by faculty for this course will appear here for preview and download.
                       </p>
                     </div>
-                    <button
-                      onClick={() => alert(`Downloading verified PDF study notes for ${selectedCourseForPortal.title}...`)}
-                      className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-black hover:text-white text-black font-extrabold text-xs flex items-center gap-1.5 transition-all cursor-pointer shadow-xs"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      <span>Download PDF</span>
-                    </button>
-                  </div>
-
-                  <div className="p-5 rounded-2xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-4 text-xs leading-relaxed">
-                    <h5 className="font-bold text-sm text-black dark:text-white border-b border-zinc-200 dark:border-zinc-800 pb-2">
-                      Key Jurisprudential Tenets • Module Summary
-                    </h5>
-                    <p className="text-zinc-700 dark:text-zinc-300">
-                      <strong>1. Statutory Hierarchy:</strong> In statutory interpretation, the literal rule precedes the golden or mischief rules (Heydon&apos;s Case). Whenever ambiguity arises between state and central enactments, Article 254 mandates presidential assent to preserve repugnant state provisions.
-                    </p>
-                    <p className="text-zinc-700 dark:text-zinc-300">
-                      <strong>2. Criminal Reform Paradigm:</strong> The replacement of IPC 1860 with Bharatiya Nyaya Sanhita (BNS) 2023 shifted the primary penal focus from deterrence under colonial policing to restorative principles, introducing community service for petty property offenses.
-                    </p>
-                    <p className="text-zinc-700 dark:text-zinc-300">
-                      <strong>3. Judicial Review Standard:</strong> Administrative decisions are scrutinized via the proportionality doctrine, replacing the older Wednesbury test for fundamental rights infringements under Articles 14 and 21.
-                    </p>
-                  </div>
+                  )}
                 </div>
               )}
 
@@ -10524,9 +10784,11 @@ export function StudentDashboardView({
                 </div>
               )}
             </div>
+            </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* ============================================================== */}
       {/* 8. CENTRALIZED TUITION ACCESS & CHAMBER ADMISSIONS MODAL        */}

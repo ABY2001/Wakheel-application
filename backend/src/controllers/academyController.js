@@ -1154,6 +1154,10 @@ export const createCourse = async (req, res) => {
     const newCourse = {
       ...courseData,
       id,
+      batchId: courseData.batchId || "",
+      batchTitle: courseData.batchTitle || "",
+      videos: Array.isArray(courseData.videos) ? courseData.videos : [],
+      notes: Array.isArray(courseData.notes) ? courseData.notes : [],
       unitsCount: courseData.unitsCount || `${(courseData.syllabus || []).length || 1} Sections`,
       completedUnits: courseData.completedUnits || 0,
       totalUnits: courseData.totalUnits || (courseData.syllabus || []).length || 1,
@@ -1168,6 +1172,32 @@ export const createCourse = async (req, res) => {
     res.status(201).json({ success: true, course: newCourse });
   } catch (error) {
     console.error("createCourse error:", error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const updateCourse = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const idx = inMemoryCourses.findIndex((c) => c.id === id);
+    if (idx === -1) {
+      return res.status(404).json({ success: false, message: "Course not found" });
+    }
+    const existing = inMemoryCourses[idx];
+    const updatedCourse = {
+      ...existing,
+      ...req.body,
+      id: existing.id,
+      videos: Array.isArray(req.body.videos) ? req.body.videos : existing.videos || [],
+      notes: Array.isArray(req.body.notes) ? req.body.notes : existing.notes || [],
+      syllabus: Array.isArray(req.body.syllabus) ? req.body.syllabus : existing.syllabus || [],
+    };
+    inMemoryCourses[idx] = updatedCourse;
+    writeDiskJson("dev_academy_courses.json", inMemoryCourses);
+    broadcastAcademyEvent("ACADEMY_COURSE_UPDATED", updatedCourse);
+    res.json({ success: true, course: updatedCourse });
+  } catch (error) {
+    console.error("updateCourse error:", error);
     res.status(500).json({ success: false, message: error.message });
   }
 };

@@ -64,7 +64,7 @@ app.use("/uploads", express.static(ROOT_UPLOAD_DIR));
 // Fallback: if a file was stored under uploads/general before category routing, serve it cleanly
 app.get("/uploads/:category/:filename", (req, res, next) => {
   const safeName = path.basename(req.params.filename);
-  const fallbackDirs = ["general", "books", "documents", "exhibits", "audio"];
+  const fallbackDirs = ["general", "books", "documents", "exhibits", "audio", "videos", "courses"];
   for (const dir of fallbackDirs) {
     const candidate = path.join(ROOT_UPLOAD_DIR, dir, safeName);
     if (fs.existsSync(candidate)) {

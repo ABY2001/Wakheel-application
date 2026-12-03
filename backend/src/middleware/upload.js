@@ -9,7 +9,7 @@ const ROOT_UPLOAD_DIR = path.resolve(__dirname, "../../uploads");
 
 // Ensure upload subdirectories exist
 const getCategoryDir = (category = "general") => {
-  const allowed = ["documents", "audio", "exhibits", "books", "general"];
+  const allowed = ["documents", "audio", "exhibits", "books", "videos", "courses", "general"];
   const sub = allowed.includes(category) ? category : "general";
   const targetDir = path.join(ROOT_UPLOAD_DIR, sub);
   if (!fs.existsSync(targetDir)) {
@@ -63,6 +63,12 @@ const ALLOWED_MIME_TYPES = new Set([
   "image/png",
   "image/webp",
   "image/svg+xml",
+  // Videos
+  "video/mp4",
+  "video/webm",
+  "video/ogg",
+  "video/quicktime",
+  "video/x-matroska",
 ]);
 
 const fileFilter = (req, file, cb) => {
@@ -87,6 +93,10 @@ const fileFilter = (req, file, cb) => {
       ".jpg",
       ".jpeg",
       ".webp",
+      ".mp4",
+      ".webm",
+      ".mov",
+      ".mkv",
     ];
     if (allowedExts.includes(ext)) {
       cb(null, true);

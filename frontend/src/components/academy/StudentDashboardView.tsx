@@ -84,6 +84,8 @@ import {
   Eye,
   BarChart3,
   Edit3,
+  ShieldCheck,
+  QrCode,
   Save,
   Printer,
   ExternalLink,
@@ -661,36 +663,27 @@ export function StudentDashboardView({
     }, 1200);
   };
 
-  // 5. Exam Cracker High-Yield Drills
+  // 5. Exam Cracker High-Yield Drills (Connected to Faculty Test Studio)
   const [crackerIndex, setCrackerIndex] = useState(0);
   const [isFlipped, setIsFlipped] = useState(false);
-  const [streakCount, setStreakCount] = useState(7);
-  const flashDrills = [
-    {
-      doctrine: "Kesavananda Bharati v. State of Kerala (1973)",
-      subject: "Constitutional Law",
-      principle: "Parliament cannot alter or destroy the Basic Structure of the Constitution under Article 368.",
-      keyTakeaway: "Judicial review, rule of law, federalism, and fundamental rights form the core bedrock.",
-    },
-    {
-      doctrine: "Hadley v. Baxendale (1854) / S.73 Contract Act",
-      subject: "Contract Law",
-      principle: "Damages for breach must naturally arise in usual course, or be in reasonable contemplation of parties.",
-      keyTakeaway: "Remote and indirect losses cannot be claimed without special notice.",
-    },
-    {
-      doctrine: "Maneka Gandhi v. Union of India (1978)",
-      subject: "Fundamental Rights",
-      principle: "Procedure established by law under Art. 21 must be right, just, and fair — not arbitrary.",
-      keyTakeaway: "Golden Triangle: Article 14, 19, and 21 are mutually inclusive and reinforcing.",
-    },
-    {
-      doctrine: "BNS Section 103 Concordance",
-      subject: "Criminal Jurisprudence",
-      principle: "Section 103 BNS 2023 corresponds to Section 302 IPC (Punishment for Murder).",
-      keyTakeaway: "Mandatory life imprisonment or death penalty with clarified group hate crime definitions.",
-    },
-  ];
+  const [streakCount, setStreakCount] = useState<number>(() => {
+    if (typeof window === "undefined") return 0;
+    try {
+      const s = localStorage.getItem("wakheel_exam_cracker_streak_v1");
+      return s ? Number(s) || 0 : 0;
+    } catch {
+      return 0;
+    }
+  });
+  const [masteredDrillIds, setMasteredDrillIds] = useState<string[]>(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const s = localStorage.getItem("wakheel_exam_cracker_mastered_v1");
+      return s ? JSON.parse(s) : [];
+    } catch {
+      return [];
+    }
+  });
 
   // 7. Option 7: 3D Courtroom Simulation Lab & Moot Studio State
   const [courtroomSubTab, setCourtroomSubTab] = useState<"spatial_3d" | "moot_sim" | "objection_drill" | "protocol">("spatial_3d");
@@ -1105,6 +1098,100 @@ export function StudentDashboardView({
   );
   const [isSubmittingTuition, setIsSubmittingTuition] = useState(false);
   const [tuitionSubmitSuccess, setTuitionSubmitSuccess] = useState(false);
+  const [tuitionSearchQuery, setTuitionSearchQuery] = useState("");
+  const [tuitionCodeCopied, setTuitionCodeCopied] = useState(false);
+  const [showTuitionIdCardModal, setShowTuitionIdCardModal] = useState(false);
+  const [showGrievanceModal, setShowGrievanceModal] = useState(false);
+  const [grievanceTab, setGrievanceTab] = useState<"submit" | "tickets">("submit");
+  const [grievanceAnonymous, setGrievanceAnonymous] = useState(true);
+  const [grievanceCategory, setGrievanceCategory] = useState("Technical / SmartBoard / Live Class");
+  const [grievanceSubject, setGrievanceSubject] = useState("");
+  const [grievanceDescription, setGrievanceDescription] = useState("");
+  const [grievanceTickets, setGrievanceTickets] = useState<
+    Array<{ id: string; category: string; subject: string; description: string; anonymous: boolean; status: string; createdAt: string }>
+  >(() => {
+    if (typeof window === "undefined") return [];
+    try {
+      const s = localStorage.getItem("wakheel_tuition_grievances_v1");
+      return s ? JSON.parse(s) : [];
+    } catch {
+      return [];
+    }
+  });
+  const studentTuitionCode = "STU-008AC5";
+
+  const handleDownloadTuitionIdCard = () => {
+    if (typeof window === "undefined") return;
+    const canvas = document.createElement("canvas");
+    canvas.width = 960;
+    canvas.height = 560;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    ctx.fillStyle = "#09090b";
+    ctx.fillRect(0, 0, 960, 560);
+    ctx.fillStyle = "#f59e0b";
+    ctx.fillRect(0, 0, 960, 14);
+
+    ctx.fillStyle = "#f59e0b";
+    ctx.font = "bold 22px monospace";
+    ctx.fillText("WAKHEEL TUITION NETWORK • SCHOLAR PASS", 48, 72);
+
+    ctx.fillStyle = "#ffffff";
+    ctx.font = "bold 40px sans-serif";
+    ctx.fillText(studentProfile.fullName || "Wakheel Scholar", 48, 165);
+
+    ctx.fillStyle = "#a1a1aa";
+    ctx.font = "22px sans-serif";
+    ctx.fillText(studentProfile.targetExam || "CLAT & Legal Mentorship", 48, 210);
+
+    ctx.fillStyle = "#18181b";
+    ctx.fillRect(48, 270, 480, 92);
+    ctx.strokeStyle = "#f59e0b";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(48, 270, 480, 92);
+
+    ctx.fillStyle = "#a1a1aa";
+    ctx.font = "bold 16px monospace";
+    ctx.fillText("PERMANENT TUITION ID", 72, 305);
+    ctx.fillStyle = "#f59e0b";
+    ctx.font = "bold 32px monospace";
+    ctx.fillText(studentTuitionCode, 72, 344);
+
+    ctx.fillStyle = "#10b981";
+    ctx.font = "bold 18px monospace";
+    ctx.fillText("VERIFIED ACTIVE MEMBER • NON-TRANSFERABLE", 48, 490);
+
+    const url = canvas.toDataURL("image/png");
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `Wakheel_Tuition_ID_${studentTuitionCode}.png`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  };
+
+  const handleSubmitGrievance = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!grievanceSubject.trim() || !grievanceDescription.trim()) return;
+    const newTicket = {
+      id: `GRV-${Date.now().toString().slice(-6)}`,
+      category: grievanceCategory,
+      subject: grievanceSubject.trim(),
+      description: grievanceDescription.trim(),
+      anonymous: grievanceAnonymous,
+      status: "Submitted • Under Review",
+      createdAt: new Date().toLocaleDateString("en-IN", { month: "short", day: "numeric", year: "numeric" }),
+    };
+    const next = [newTicket, ...grievanceTickets];
+    setGrievanceTickets(next);
+    try {
+      localStorage.setItem("wakheel_tuition_grievances_v1", JSON.stringify(next));
+    } catch {}
+    setGrievanceSubject("");
+    setGrievanceDescription("");
+    setGrievanceTab("tickets");
+  };
   const [showGrantModal, setShowGrantModal] = useState(false);
   const [grantIncomeBracket, setGrantIncomeBracket] = useState("< ₹3.5 Lakhs / year (Eligible for 100% Fee Waiver)");
   const [grantQualifyingScore, setGrantQualifyingScore] = useState("91.2% (Senior Secondary / Graduation)");
@@ -7337,102 +7424,469 @@ export function StudentDashboardView({
         )}
 
         {/* ============================================================== */}
-        {/* SECTION: TUITION MODE (Wakheel SCREENSHOT FEATURE)              */}
+        {/* SECTION: TUITION MODE (EDUPYE-REFERENCED DIRECTORY & PASS)     */}
         {/* ============================================================== */}
-        {activeSection === "tuition_mode" && (
-          <div className="space-y-6 animate-in fade-in duration-150">
-            {/* Gold Chamber Banner */}
-            <div className="p-6 sm:p-8 rounded-3xl bg-gradient-to-r from-amber-500 to-amber-600 text-black space-y-3 shadow-lg relative overflow-hidden">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="space-y-1">
-                  <span className="px-2.5 py-0.5 rounded-full bg-black text-white text-[10px] font-mono font-black uppercase">
-                    Centralized Tuition Chamber
+        {activeSection === "tuition_mode" && (() => {
+          const q = tuitionSearchQuery.trim().toLowerCase();
+          const enrolledTuitionBatches = liveBatchesList.filter((b) => {
+            const isEnr = enrolledBatchIds.includes(b.id) || enrolledBatchIds.includes(b.title);
+            if (!isEnr) return false;
+            if (!q) return true;
+            return (
+              b.title.toLowerCase().includes(q) ||
+              b.exam.toLowerCase().includes(q) ||
+              b.faculty.toLowerCase().includes(q) ||
+              b.id.toLowerCase().includes(q)
+            );
+          });
+          const catalogTuitionBatches = liveBatchesList.filter((b) => {
+            const isEnr = enrolledBatchIds.includes(b.id) || enrolledBatchIds.includes(b.title);
+            if (isEnr) return false;
+            if (!q) return true;
+            return (
+              b.title.toLowerCase().includes(q) ||
+              b.exam.toLowerCase().includes(q) ||
+              b.faculty.toLowerCase().includes(q) ||
+              b.id.toLowerCase().includes(q)
+            );
+          });
+          const chamberMatchesSearch =
+            !q ||
+            "1-on-1 tuition chamber".includes(q) ||
+            "wakheel faculty".includes(q) ||
+            studentTuitionCode.toLowerCase().includes(q);
+          const activeCount = (tuitionStatus === "approved" && chamberMatchesSearch ? 1 : 0) + enrolledTuitionBatches.length;
+          const catalogCount = (tuitionStatus !== "approved" && chamberMatchesSearch ? 1 : 0) + catalogTuitionBatches.length;
+
+          return (
+          <div className="space-y-8 animate-in fade-in duration-150">
+            {/* 2-Column EduPye-style Hero + Permanent Tuition Identity Code Card */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+              <div className="lg:col-span-7 p-6 sm:p-8 rounded-3xl bg-gradient-to-br from-zinc-950 via-zinc-900 to-black text-white border border-zinc-800 shadow-lg flex flex-col justify-between space-y-4">
+                <div className="space-y-3">
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-400 text-[10px] font-mono font-black uppercase tracking-wider">
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    <span>Centralized Programs Directory</span>
                   </span>
-                  <h3 className="text-2xl font-black tracking-tight">Active Scholar Chamber Pass</h3>
-                  <p className="text-xs font-semibold text-black/80 max-w-xl">
-                    Direct access to Senior Advocate Chambers, Constitutional Bench office hours, and personalized legal reasoning tutoring.
+                  <h2 className="text-2xl sm:text-3xl font-black tracking-tight">
+                    Wakheel Tuition Programs &amp; Chambers
+                  </h2>
+                  <p className="text-xs sm:text-sm text-zinc-400 max-w-xl leading-relaxed">
+                    Access dedicated 1-on-1 Advocate mentorship chambers, live WebRTC SmartBoard batches, and verified scholar identity credentials with permanent code access.
                   </p>
                 </div>
-                <div className="bg-black/10 backdrop-blur-xs p-3 rounded-2xl border border-black/15 text-center shrink-0">
-                  <div className="text-[10px] font-mono uppercase font-bold text-black/70">Student Code</div>
-                  <div className="text-lg font-black font-mono">STU-008AC5</div>
+                <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono text-zinc-400 pt-2">
+                  <span className="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10">1:1 Live Chambers</span>
+                  <span className="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10">WebRTC SmartBoard</span>
+                  <span className="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10">15-Min Auto-Logout Security</span>
+                </div>
+              </div>
+
+              <div className="lg:col-span-5 p-6 rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shadow-sm flex flex-col justify-between space-y-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-mono font-bold uppercase text-zinc-500 tracking-wider">
+                    Your Tuition Code
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 text-[10px] font-mono font-bold">
+                    Permanent
+                  </span>
+                </div>
+                <div className="p-3.5 rounded-2xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-3">
+                  <span className="text-xl font-black font-mono tracking-wider text-zinc-900 dark:text-white">
+                    {studentTuitionCode}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(studentTuitionCode);
+                      setTuitionCodeCopied(true);
+                      setTimeout(() => setTuitionCodeCopied(false), 1800);
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-zinc-200 dark:bg-zinc-800 hover:bg-amber-500 hover:text-black text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>{tuitionCodeCopied ? "Copied ✓" : "Copy"}</span>
+                  </button>
+                </div>
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowTuitionIdCardModal(true)}
+                    className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-black hover:text-white text-black font-extrabold text-xs transition-all shadow-xs cursor-pointer flex items-center justify-center gap-2"
+                  >
+                    <QrCode className="w-4 h-4" />
+                    <span>View &amp; Download Tuition ID Card</span>
+                  </button>
+                  <p className="text-[11px] text-zinc-500 text-center">
+                    Use this permanent code to unlock live tuition chambers &amp; verify credentials.
+                  </p>
                 </div>
               </div>
             </div>
 
-            {/* Dynamic Chamber Status & Live Session Card */}
-            <div className="p-8 rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-center space-y-4">
-              <UserCheck className="w-10 h-10 text-amber-500 mx-auto" />
-              <h4 className="text-base font-black text-black dark:text-white">
-                {tuitionStatus === "approved"
-                  ? "Your Tuition Chamber Access is Active"
-                  : tuitionStatus === "pending"
-                  ? "Tuition Access Request Pending Faculty Review"
-                  : "Request 1-on-1 Tuition Chamber Access"}
-              </h4>
-              <p className="text-xs text-zinc-500 max-w-md mx-auto">
-                {tuitionStatus === "approved"
-                  ? "Join the live WebRTC chamber session with your assigned Wakheel faculty mentor."
-                  : tuitionStatus === "pending"
-                  ? "Your chamber application has been transmitted to Wakheel Faculty. Once approved, you can enter live 1-on-1 sessions here."
-                  : "Apply for Centralized Tuition Mode to unlock live 1-on-1 Advocate mentorship and doubt resolution chambers."}
-              </p>
-              {tuitionStatus === "approved" ? (
+            {/* Search & Action Toolbar */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="relative flex-1 max-w-md">
+                <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={tuitionSearchQuery}
+                  onChange={(e) => setTuitionSearchQuery(e.target.value)}
+                  placeholder="Search programs by subject, title or code..."
+                  className="w-full pl-9 pr-4 py-2.5 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-xs focus:outline-hidden focus:border-amber-500"
+                />
+              </div>
+              <div className="flex items-center gap-2 flex-wrap">
                 <button
-                  onClick={() =>
-                    setLiveChamberModal({
-                      isOpen: true,
-                      roomId: `batch_${`Tuition: ${studentProfile.fullName}`.toLowerCase().replace(/[^a-z0-9]/g, "_")}`,
-                      roomTitle: `Tuition: ${studentProfile.fullName}`,
-                      topic: studentProfile.targetExam || "1-on-1 Legal Mentorship",
-                      mentorName: "Wakheel Faculty",
-                    })
-                  }
-                  className="px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-black hover:text-white text-black font-extrabold text-xs transition-all cursor-pointer inline-flex items-center gap-2"
+                  type="button"
+                  onClick={() => setShowTuitionIdCardModal(true)}
+                  className="px-4 py-2.5 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-amber-500 text-xs font-bold cursor-pointer flex items-center gap-1.5"
                 >
-                  <Video className="w-4 h-4" />
-                  <span>Enter Live Tuition Chamber</span>
+                  <QrCode className="w-3.5 h-3.5 text-amber-500" />
+                  <span>My Tuition ID Card</span>
                 </button>
-              ) : (
                 <button
+                  type="button"
                   onClick={() => {
-                    setTuitionSubmitSuccess(false);
-                    setShowTuitionModal(true);
+                    setGrievanceTab("submit");
+                    setShowGrievanceModal(true);
                   }}
-                  className="px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-black hover:text-white text-black font-extrabold text-xs transition-all cursor-pointer inline-flex items-center gap-2"
+                  className="px-4 py-2.5 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-rose-500 text-xs font-bold cursor-pointer flex items-center gap-1.5"
                 >
-                  <Award className="w-4 h-4" />
-                  <span>{tuitionStatus === "pending" ? "View Request Status" : "Request Tuition Access"}</span>
+                  <AlertTriangle className="w-3.5 h-3.5 text-rose-500" />
+                  <span>Report Grievance / Issue</span>
                 </button>
+              </div>
+            </div>
+
+            {/* Section 1: My Active Programs */}
+            <div className="space-y-4">
+              <div className="flex items-center gap-2.5">
+                <h3 className="text-lg font-black text-zinc-900 dark:text-white">
+                  My Active Programs
+                </h3>
+                <span className="px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 text-xs font-mono font-bold">
+                  {activeCount}
+                </span>
+              </div>
+
+              {activeCount === 0 ? (
+                <div className="p-8 rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-center space-y-2">
+                  <UserCheck className="w-8 h-8 text-zinc-400 mx-auto" />
+                  <h4 className="text-sm font-bold text-zinc-900 dark:text-white">No Active Tuition Programs Yet</h4>
+                  <p className="text-xs text-zinc-500">
+                    Request 1-on-1 Chamber Access or join a batch from the Available Tuition Catalog below.
+                  </p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                  {tuitionStatus === "approved" && chamberMatchesSearch && (
+                    <div className="rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-5 flex flex-col justify-between space-y-4 shadow-xs hover:border-amber-400 transition-all">
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[10px] font-mono font-bold uppercase">
+                            1-on-1 Chamber
+                          </span>
+                          <span className="px-2.5 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 text-[10px] font-mono font-bold">
+                            {studentTuitionCode}
+                          </span>
+                        </div>
+                        <h4 className="text-base font-black text-zinc-900 dark:text-white">
+                          Personal Advocate Tuition Chamber
+                        </h4>
+                        <div className="p-3 rounded-2xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200/80 dark:border-zinc-800 flex items-center gap-3">
+                          <div className="w-9 h-9 rounded-full bg-amber-500 text-black font-black text-xs flex items-center justify-center shrink-0">
+                            WF
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-xs font-bold text-zinc-900 dark:text-white truncate">Wakheel Faculty</div>
+                            <div className="text-[10px] font-mono text-blue-600 dark:text-blue-400 font-bold">
+                              Certified Educator
+                            </div>
+                          </div>
+                        </div>
+                        <div className="flex items-center justify-between text-xs text-zinc-500 font-mono">
+                          <span>Track: {studentProfile.targetExam || "CLAT / LL.B"}</span>
+                          <span>1-on-1</span>
+                        </div>
+                      </div>
+                      <div className="pt-3 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+                          <ShieldCheck className="w-3.5 h-3.5" />
+                          <span>Enrolled Chamber</span>
+                        </span>
+                        <button
+                          onClick={() =>
+                            setLiveChamberModal({
+                              isOpen: true,
+                              roomId: `batch_${`Tuition: ${studentProfile.fullName}`.toLowerCase().replace(/[^a-z0-9]/g, "_")}`,
+                              roomTitle: `Tuition: ${studentProfile.fullName}`,
+                              topic: studentProfile.targetExam || "1-on-1 Legal Mentorship",
+                              mentorName: "Wakheel Faculty",
+                            })
+                          }
+                          className="px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500 text-amber-700 dark:text-amber-300 hover:text-black font-extrabold text-xs transition-all cursor-pointer"
+                        >
+                          Enter Workspace →
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  {enrolledTuitionBatches.map((batch) => {
+                    const prgCode = `PRG-${batch.id.slice(-6).toUpperCase()}`;
+                    return (
+                      <div
+                        key={batch.id}
+                        className="rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-5 flex flex-col justify-between space-y-4 shadow-xs hover:border-amber-400 transition-all"
+                      >
+                        <div className="space-y-3">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[10px] font-mono font-bold uppercase truncate">
+                              {batch.exam}
+                            </span>
+                            <span className="px-2.5 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 text-[10px] font-mono font-bold shrink-0">
+                              {prgCode}
+                            </span>
+                          </div>
+                          <h4 className="text-base font-black text-zinc-900 dark:text-white line-clamp-1">
+                            {batch.title}
+                          </h4>
+                          <div className="p-3 rounded-2xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200/80 dark:border-zinc-800 flex items-center gap-3">
+                            <div className="w-9 h-9 rounded-full bg-amber-500 text-black font-black text-xs flex items-center justify-center shrink-0">
+                              {batch.faculty.slice(0, 2).toUpperCase()}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="text-xs font-bold text-zinc-900 dark:text-white truncate">{batch.faculty}</div>
+                              <div className="text-[10px] font-mono text-blue-600 dark:text-blue-400 font-bold">
+                                Certified Educator
+                              </div>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1.5 text-xs text-zinc-500 font-mono">
+                            <Clock className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                            <span className="truncate">{batch.schedule}</span>
+                          </div>
+                        </div>
+                        <div className="pt-3 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+                            <ShieldCheck className="w-3.5 h-3.5" />
+                            <span>Enrolled Batch</span>
+                          </span>
+                          <button
+                            onClick={() =>
+                              setLiveChamberModal({
+                                isOpen: true,
+                                roomId: `batch_${batch.title.toLowerCase().replace(/[^a-z0-9]/g, "_")}`,
+                                roomTitle: batch.title,
+                                topic: batch.exam,
+                                mentorName: batch.faculty,
+                              })
+                            }
+                            className="px-3.5 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500 text-amber-700 dark:text-amber-300 hover:text-black font-extrabold text-xs transition-all cursor-pointer"
+                          >
+                            Enter Workspace →
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               )}
             </div>
+
+            {/* Section 2: Available Tuition Catalog */}
+            <div className="space-y-4">
+              <div className="flex items-center gap-2.5">
+                <h3 className="text-lg font-black text-zinc-900 dark:text-white">
+                  Available Tuition Catalog
+                </h3>
+                <span className="px-2.5 py-0.5 rounded-full bg-blue-500/15 text-blue-600 dark:text-blue-400 text-xs font-mono font-bold">
+                  {catalogCount}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                {tuitionStatus !== "approved" && chamberMatchesSearch && (
+                  <div className="rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-5 flex flex-col justify-between space-y-4 shadow-xs hover:border-blue-400 transition-all">
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[10px] font-mono font-bold uppercase">
+                          1-on-1 Mentorship
+                        </span>
+                        <span className="px-2.5 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 text-[10px] font-mono font-bold">
+                          PRG-CHAMBER
+                        </span>
+                      </div>
+                      <h4 className="text-base font-black text-zinc-900 dark:text-white">
+                        1-on-1 Advocate Tuition Chamber
+                      </h4>
+                      <p className="text-xs text-zinc-500 line-clamp-2">
+                        Personalized chamber access with Wakheel faculty for doubt clearing and case brief review.
+                      </p>
+                      <div className="p-3 rounded-2xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200/80 dark:border-zinc-800 flex items-center gap-3">
+                        <div className="w-9 h-9 rounded-full bg-amber-500 text-black font-black text-xs flex items-center justify-center shrink-0">
+                          WF
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-zinc-900 dark:text-white truncate">Wakheel Faculty Panel</div>
+                          <div className="text-[10px] font-mono text-blue-600 dark:text-blue-400 font-bold">
+                            Certified Educator
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="pt-3 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between gap-2">
+                      <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+                        <ShieldCheck className="w-3.5 h-3.5" />
+                        <span>{tuitionStatus === "pending" ? "Pending Approval" : "Open Registration"}</span>
+                      </span>
+                      <button
+                        onClick={() => {
+                          setTuitionSubmitSuccess(false);
+                          setShowTuitionModal(true);
+                        }}
+                        className="px-3.5 py-2 rounded-xl bg-blue-500/15 hover:bg-blue-600 text-blue-700 dark:text-blue-300 hover:text-white font-extrabold text-xs transition-all cursor-pointer"
+                      >
+                        {tuitionStatus === "pending" ? "View Status →" : "Request Access →"}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {catalogTuitionBatches.map((batch) => {
+                  const prgCode = `PRG-${batch.id.slice(-6).toUpperCase()}`;
+                  return (
+                    <div
+                      key={batch.id}
+                      className="rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-5 flex flex-col justify-between space-y-4 shadow-xs hover:border-blue-400 transition-all"
+                    >
+                      <div className="space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[10px] font-mono font-bold uppercase truncate">
+                            {batch.exam}
+                          </span>
+                          <span className="px-2.5 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 text-[10px] font-mono font-bold shrink-0">
+                            {prgCode}
+                          </span>
+                        </div>
+                        <h4 className="text-base font-black text-zinc-900 dark:text-white line-clamp-1">
+                          {batch.title}
+                        </h4>
+                        <div className="p-3 rounded-2xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200/80 dark:border-zinc-800 flex items-center gap-3">
+                          <div className="w-9 h-9 rounded-full bg-amber-500 text-black font-black text-xs flex items-center justify-center shrink-0">
+                            {batch.faculty.slice(0, 2).toUpperCase()}
+                          </div>
+                          <div className="min-w-0">
+                            <div className="text-xs font-bold text-zinc-900 dark:text-white truncate">{batch.faculty}</div>
+                            <div className="text-[10px] font-mono text-blue-600 dark:text-blue-400 font-bold">
+                              Certified Educator
+                            </div>
+                          </div>
+                        </div>
+                        <div className="flex items-center justify-between text-xs text-zinc-500 font-mono">
+                          <span className="truncate">{batch.schedule}</span>
+                          <span className="font-bold text-zinc-900 dark:text-white shrink-0">₹{batch.price}</span>
+                        </div>
+                      </div>
+                      <div className="pt-3 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+                          <ShieldCheck className="w-3.5 h-3.5" />
+                          <span>Open Registration</span>
+                        </span>
+                        <button
+                          onClick={() =>
+                            handleOpenPurchase({
+                              type: "batch",
+                              title: batch.title,
+                              price: batch.price,
+                              originalPrice: batch.originalPrice,
+                              extraNote: batch.schedule,
+                              features: [batch.exam, batch.faculty, "Live WebRTC SmartBoard"],
+                              itemId: batch.id,
+                              mentorName: batch.faculty,
+                            })
+                          }
+                          className="px-3.5 py-2 rounded-xl bg-blue-500/15 hover:bg-blue-600 text-blue-700 dark:text-blue-300 hover:text-white font-extrabold text-xs transition-all cursor-pointer"
+                        >
+                          Request to Join Batch →
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Footer Compliance Strip */}
+            <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] text-zinc-500 font-mono">
+              <span>Wakheel Centralized Tuition • 1:1 Scheduled Learning &amp; Live SmartBoard Chamber</span>
+              <span className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-bold">
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>15-Min Post-Session Security Policy Enforced</span>
+              </span>
+            </div>
           </div>
-        )}
+          );
+        })()}
 
         {/* ============================================================== */}
         {/* SECTION: EXAM CRACKER (Wakheel SCREENSHOT FEATURE)              */}
         {/* ============================================================== */}
-        {activeSection === "exam_cracker" && (
+        {activeSection === "exam_cracker" && (() => {
+          const flashDrills = facultyQuestions.map((fq) => ({
+            id: fq.id,
+            doctrine: fq.principle || fq.facts,
+            facts: fq.principle && fq.facts ? fq.facts : "Tap card to reveal the Faculty rationale & answer.",
+            subject: fq.subject || "Legal Doctrine",
+            principle:
+              fq.rationale ||
+              (fq.questionType === "mcq" &&
+              fq.correctOption !== undefined &&
+              fq.options?.[fq.correctOption]
+                ? `Correct Answer: ${fq.options[fq.correctOption]}`
+                : "Review faculty notes & statutory ratio for this problem."),
+            keyTakeaway:
+              fq.questionType === "handwritten"
+                ? `Handwritten / Descriptive • ${fq.maxMarks || 10} Marks`
+                : `${fq.maxMarks || 1} Marks • Faculty Verified`,
+          }));
+          const safeIndex = flashDrills.length > 0 ? crackerIndex % flashDrills.length : 0;
+          const currentDrill = flashDrills[safeIndex];
+
+          return (
           <div className="space-y-6 animate-in fade-in duration-150 max-w-4xl mx-auto">
             {/* Header with Streaks */}
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between flex-wrap gap-3">
               <div>
                 <h3 className="text-lg font-bold text-black dark:text-white">High-Yield Exam Cracker Drills</h3>
-                <p className="text-xs text-zinc-500">Tap cards to flip between legal doctrines and test-day ratios.</p>
+                <p className="text-xs text-zinc-500">Live flashcards generated from Faculty Test Studio questions &amp; legal ratios.</p>
               </div>
               <div className="flex items-center gap-3">
+                <span className="px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 text-xs font-mono font-bold">
+                  {masteredDrillIds.filter((id) => flashDrills.some((d) => d.id === id)).length}/{flashDrills.length} Mastered
+                </span>
                 <span className="px-3 py-1 rounded-full bg-rose-500/10 text-rose-600 border border-rose-500/30 text-xs font-mono font-extrabold flex items-center gap-1">
                   <Flame className="w-4 h-4 text-rose-500" />
-                  <span>{streakCount} Day Streak</span>
+                  <span>{streakCount} Streak</span>
                 </span>
-                <span className="text-xs font-mono text-zinc-500">Card {crackerIndex + 1} of {flashDrills.length}</span>
+                {flashDrills.length > 0 && (
+                  <span className="text-xs font-mono text-zinc-500">Card {safeIndex + 1} of {flashDrills.length}</span>
+                )}
               </div>
             </div>
 
-            {/* Interactive 3D Flip Card */}
-            {(() => {
-              const currentDrill = flashDrills[crackerIndex];
-              return (
+            {flashDrills.length === 0 ? (
+              <div className="p-12 rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 text-center space-y-2">
+                <Sparkles className="w-8 h-8 text-amber-500 mx-auto" />
+                <h4 className="text-sm font-bold text-black dark:text-white">
+                  No Exam Cracker Flashcards Yet
+                </h4>
+                <p className="text-xs text-zinc-500 max-w-md mx-auto">
+                  Questions and legal principles authored by your faculty in Test Studio will automatically appear here as interactive flip-card drills.
+                </p>
+              </div>
+            ) : (
                 <div
                   onClick={() => setIsFlipped((prev) => !prev)}
                   className="min-h-[300px] sm:min-h-[340px] rounded-3xl bg-white dark:bg-zinc-900 border-2 border-amber-500/30 hover:border-amber-500 p-8 cursor-pointer transition-all duration-300 flex flex-col justify-between shadow-xl relative select-none"
@@ -7442,29 +7896,29 @@ export function StudentDashboardView({
                       {currentDrill.subject}
                     </span>
                     <span className="text-[11px] font-mono text-zinc-400">
-                      {isFlipped ? "Tap to view Doctrine" : "Tap card to flip ratio"}
+                      {isFlipped ? "Tap to view Question / Doctrine" : "Tap card to flip Rationale"}
                     </span>
                   </div>
 
                   <div className="py-6 text-center space-y-3">
                     {!isFlipped ? (
                       <>
-                        <span className="text-xs font-mono uppercase text-zinc-400 tracking-wider">Landmark Constitutional Doctrine</span>
-                        <h2 className="text-2xl sm:text-3xl font-black text-black dark:text-white tracking-tight leading-snug">
+                        <span className="text-xs font-mono uppercase text-zinc-400 tracking-wider">Faculty Legal Principle</span>
+                        <h2 className="text-xl sm:text-2xl font-black text-black dark:text-white tracking-tight leading-snug">
                           {currentDrill.doctrine}
                         </h2>
-                        <p className="text-xs text-zinc-500">What is the ratio decidendi established in this milestone judgment?</p>
+                        <p className="text-xs text-zinc-500 max-w-xl mx-auto">{currentDrill.facts}</p>
                       </>
                     ) : (
                       <>
                         <span className="text-xs font-mono uppercase text-emerald-600 dark:text-emerald-400 font-bold tracking-wider">
-                          Ratio Decidendi &amp; Core Principle
+                          Ratio Decidendi &amp; Answer
                         </span>
                         <p className="text-base sm:text-lg font-bold text-black dark:text-white font-serif max-w-xl mx-auto leading-relaxed">
                           &quot;{currentDrill.principle}&quot;
                         </p>
                         <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-700 dark:text-amber-300 max-w-md mx-auto font-medium">
-                          ⚡ Exam Trap: {currentDrill.keyTakeaway}
+                          ⚡ {currentDrill.keyTakeaway}
                         </div>
                       </>
                     )}
@@ -7477,47 +7931,58 @@ export function StudentDashboardView({
                         setCrackerIndex((prev) => (prev > 0 ? prev - 1 : flashDrills.length - 1));
                         setIsFlipped(false);
                       }}
-                      className="px-4 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 text-zinc-700 dark:text-zinc-300 font-bold transition-colors"
+                      className="px-4 py-2 rounded-xl bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 text-zinc-700 dark:text-zinc-300 font-bold transition-colors cursor-pointer"
                     >
                       ← Previous
                     </button>
                     <button
                       onClick={(e) => {
                         e.stopPropagation();
-                        setStreakCount((prev) => prev + 1);
+                        setStreakCount((prev) => {
+                          const next = prev + 1;
+                          try {
+                            localStorage.setItem("wakheel_exam_cracker_streak_v1", String(next));
+                          } catch {}
+                          return next;
+                        });
+                        setMasteredDrillIds((prev) => {
+                          if (prev.includes(currentDrill.id)) return prev;
+                          const next = [...prev, currentDrill.id];
+                          try {
+                            localStorage.setItem("wakheel_exam_cracker_mastered_v1", JSON.stringify(next));
+                          } catch {}
+                          return next;
+                        });
                         setCrackerIndex((prev) => (prev < flashDrills.length - 1 ? prev + 1 : 0));
                         setIsFlipped(false);
                       }}
-                      className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-black hover:text-white text-black font-extrabold transition-all shadow-sm"
+                      className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-black hover:text-white text-black font-extrabold transition-all shadow-sm cursor-pointer"
                     >
-                      Mastered! Next →
+                      {masteredDrillIds.includes(currentDrill.id) ? "Mastered ✓ • Next →" : "Mastered! Next →"}
                     </button>
                   </div>
                 </div>
-              );
-            })()}
+            )}
 
             {/* High-Yield Mock Drill CTA */}
             <div className="p-5 rounded-3xl bg-zinc-950 text-white border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-lg">
               <div className="space-y-1">
                 <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-amber-500 text-black uppercase">
-                  Timed CBT Simulation
+                  Scheduled Examinations
                 </span>
-                <h4 className="text-sm font-bold">Ready to apply these constitutional ratios in a live 120-minute mock?</h4>
-                <p className="text-xs text-zinc-400">Consortium CLAT format with negative marking (-0.25) and instant diagnostic scorecard.</p>
+                <h4 className="text-sm font-bold">Ready to test these doctrines in your Faculty Exam Workspace?</h4>
+                <p className="text-xs text-zinc-400">Attempt scheduled MCQ and handwritten examinations published by your faculty.</p>
               </div>
               <button
-                onClick={() => {
-                  handleStartCbtExam();
-                  setActiveSection("tests");
-                }}
+                onClick={() => setActiveSection("tests")}
                 className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-extrabold text-xs transition-all cursor-pointer shrink-0"
               >
-                Launch Live CBT Mock →
+                Go to Tests →
               </button>
             </div>
           </div>
-        )}
+          );
+        })()}
 
         {/* ============================================================== */}
         {/* SECTION: HOMEWORK TRACKER (OPTION 4 DYNAMIC WORKFLOW)          */}
@@ -10574,6 +11039,222 @@ export function StudentDashboardView({
       {/* ============================================================== */}
       {/* 8. CENTRALIZED TUITION ACCESS & CHAMBER ADMISSIONS MODAL        */}
       {/* ============================================================== */}
+      {showTuitionIdCardModal && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-white dark:bg-zinc-900 rounded-3xl p-6 border border-zinc-200 dark:border-zinc-800 shadow-2xl relative space-y-5 animate-in zoom-in-95 duration-150">
+            <button
+              onClick={() => setShowTuitionIdCardModal(false)}
+              className="absolute top-4 right-4 text-zinc-400 hover:text-black dark:hover:text-white cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <div>
+              <h3 className="text-lg font-black text-zinc-900 dark:text-white">Official Tuition ID Card</h3>
+              <p className="text-xs text-zinc-500">Verified Wakheel Scholar Identity Credential</p>
+            </div>
+
+            <div className="rounded-3xl bg-zinc-950 text-white p-5 border border-amber-500/40 space-y-4 shadow-xl">
+              <div className="flex items-center justify-between">
+                <span className="text-[10px] font-mono font-black text-amber-400 uppercase tracking-wider">
+                  WAKHEEL TUITION NETWORK
+                </span>
+                <span className="px-2 py-0.5 rounded-full bg-amber-500 text-black text-[10px] font-mono font-black uppercase">
+                  TUITION SCHOLAR
+                </span>
+              </div>
+
+              <div className="flex items-center gap-3.5">
+                <div className="w-12 h-12 rounded-2xl bg-amber-500 text-black font-black text-base flex items-center justify-center shrink-0">
+                  {(studentProfile.fullName || "WS").slice(0, 2).toUpperCase()}
+                </div>
+                <div className="min-w-0">
+                  <h4 className="text-base font-black truncate">{studentProfile.fullName || "Wakheel Scholar"}</h4>
+                  <p className="text-xs text-zinc-400 truncate">{studentProfile.targetExam || "CLAT & LL.B Track"}</p>
+                </div>
+              </div>
+
+              <div className="p-3 rounded-2xl bg-zinc-900 border border-zinc-800 flex items-center justify-between">
+                <div>
+                  <span className="text-[10px] font-mono text-zinc-400 uppercase block">Tuition ID</span>
+                  <span className="text-base font-black font-mono text-amber-400">{studentTuitionCode}</span>
+                </div>
+                <QrCode className="w-9 h-9 text-white/80" />
+              </div>
+
+              <div className="flex items-center justify-between text-[10px] font-mono text-emerald-400 pt-1 border-t border-zinc-800">
+                <span>VERIFIED ACTIVE MEMBER</span>
+                <span>NON-TRANSFERABLE</span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleDownloadTuitionIdCard}
+              className="w-full py-3 rounded-2xl bg-amber-500 hover:bg-black hover:text-white text-black font-extrabold text-xs transition-all cursor-pointer flex items-center justify-center gap-2"
+            >
+              <Download className="w-4 h-4" />
+              <span>Download ID Card (PNG)</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {showGrievanceModal && (
+        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-lg bg-white dark:bg-zinc-900 rounded-3xl p-6 border border-zinc-200 dark:border-zinc-800 shadow-2xl relative space-y-4 max-h-[90vh] overflow-y-auto">
+            <button
+              onClick={() => setShowGrievanceModal(false)}
+              className="absolute top-4 right-4 text-zinc-400 hover:text-black dark:hover:text-white cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <div>
+              <h3 className="text-lg font-black text-zinc-900 dark:text-white">
+                Wakheel Grievance &amp; Issue Resolution
+              </h3>
+              <p className="text-xs text-zinc-500">
+                Report technical, academic, or scheduling issues directly to Tuition Administration.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2 border-b border-zinc-200 dark:border-zinc-800 pb-2">
+              <button
+                type="button"
+                onClick={() => setGrievanceTab("submit")}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
+                  grievanceTab === "submit" ? "bg-amber-500 text-black" : "bg-zinc-100 dark:bg-zinc-800 text-zinc-500"
+                }`}
+              >
+                Submit New Grievance
+              </button>
+              <button
+                type="button"
+                onClick={() => setGrievanceTab("tickets")}
+                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold cursor-pointer ${
+                  grievanceTab === "tickets" ? "bg-amber-500 text-black" : "bg-zinc-100 dark:bg-zinc-800 text-zinc-500"
+                }`}
+              >
+                My Tickets &amp; Progress ({grievanceTickets.length})
+              </button>
+            </div>
+
+            {grievanceTab === "submit" ? (
+              <form onSubmit={handleSubmitGrievance} className="space-y-3.5">
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setGrievanceAnonymous(true)}
+                    className={`p-3 rounded-xl border text-left text-xs cursor-pointer ${
+                      grievanceAnonymous
+                        ? "border-amber-500 bg-amber-500/10 font-bold"
+                        : "border-zinc-200 dark:border-zinc-800"
+                    }`}
+                  >
+                    <div>Submit Anonymously</div>
+                    <div className="text-[10px] text-zinc-500 font-normal">Masks your name &amp; ID</div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setGrievanceAnonymous(false)}
+                    className={`p-3 rounded-xl border text-left text-xs cursor-pointer ${
+                      !grievanceAnonymous
+                        ? "border-amber-500 bg-amber-500/10 font-bold"
+                        : "border-zinc-200 dark:border-zinc-800"
+                    }`}
+                  >
+                    <div>Include My Profile</div>
+                    <div className="text-[10px] text-zinc-500 font-normal">Attaches {studentTuitionCode}</div>
+                  </button>
+                </div>
+
+                <div>
+                  <label className="text-xs font-bold block mb-1">Issue Category *</label>
+                  <select
+                    value={grievanceCategory}
+                    onChange={(e) => setGrievanceCategory(e.target.value)}
+                    className="w-full p-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs"
+                  >
+                    <option>Technical / SmartBoard / Live Class</option>
+                    <option>Academic / Curriculum / Teacher Delivery</option>
+                    <option>Conduct / Chat Harassment / Behavior</option>
+                    <option>Schedule Conflict / Attendance / Billing</option>
+                    <option>Other Operational Grievance</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="text-xs font-bold block mb-1">Subject / Brief Summary *</label>
+                  <input
+                    type="text"
+                    required
+                    value={grievanceSubject}
+                    onChange={(e) => setGrievanceSubject(e.target.value)}
+                    placeholder="e.g. Audio drop in Constitutional Law batch"
+                    className="w-full p-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs"
+                  />
+                </div>
+
+                <div>
+                  <label className="text-xs font-bold block mb-1">Detailed Description *</label>
+                  <textarea
+                    rows={3}
+                    required
+                    value={grievanceDescription}
+                    onChange={(e) => setGrievanceDescription(e.target.value)}
+                    placeholder="Describe the issue in detail..."
+                    className="w-full p-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs"
+                  />
+                </div>
+
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowGrievanceModal(false)}
+                    className="px-4 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 text-xs font-bold cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-black hover:text-white text-black font-extrabold text-xs cursor-pointer"
+                  >
+                    Submit Grievance
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <div className="space-y-3">
+                {grievanceTickets.length === 0 ? (
+                  <div className="p-8 text-center text-xs text-zinc-500 space-y-2">
+                    <p>No Tickets Filed</p>
+                    <button
+                      type="button"
+                      onClick={() => setGrievanceTab("submit")}
+                      className="px-4 py-2 rounded-xl bg-amber-500 text-black font-bold text-xs cursor-pointer"
+                    >
+                      Submit a Grievance
+                    </button>
+                  </div>
+                ) : (
+                  grievanceTickets.map((t) => (
+                    <div key={t.id} className="p-3.5 rounded-2xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-1">
+                      <div className="flex items-center justify-between text-[10px] font-mono">
+                        <span className="font-bold text-amber-600 dark:text-amber-400">{t.id} • {t.category}</span>
+                        <span className="text-emerald-600 dark:text-emerald-400 font-bold">{t.status}</span>
+                      </div>
+                      <div className="text-xs font-bold">{t.subject}</div>
+                      <p className="text-xs text-zinc-500">{t.description}</p>
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {showTuitionModal && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="w-full max-w-md bg-white dark:bg-zinc-900 rounded-3xl p-6 border border-zinc-200 dark:border-zinc-800 shadow-2xl relative space-y-4 animate-in zoom-in-95 duration-150">

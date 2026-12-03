@@ -254,8 +254,7 @@ export function TeacherDashboardView({
   const [newTaskPriority, setNewTaskPriority] = useState<"Urgent" | "High" | "Medium">("High");
   const [newTaskDueDate, setNewTaskDueDate] = useState("Tomorrow, 6:00 PM");
 
-  // Create Tools Modal State (Right Palette: Chat, Chapter, Audio, Video, Mind Map, etc.)
-  const [activeCreateToolModal, setActiveCreateToolModal] = useState<string | null>(null);
+  // Live Class Modal State
 
   // Live Class Launch Modal State
   const [showLiveClassModal, setShowLiveClassModal] = useState(false);
@@ -1573,20 +1572,20 @@ export function TeacherDashboardView({
     { id: "mentorship", label: "Tuition Mode", icon: UserCheck },
   ];
 
-  // Right Studio >> Create Tools List (12 tool buttons)
+  // Right Studio >> Create Tools List (All connected to real Faculty modals & sections)
   const facultyCreateTools = [
-    { id: "chat", label: "Chat", icon: MessageSquare, description: "AI Faculty Co-Counsel" },
-    { id: "chapter", label: "Chapter", icon: BookOpen, description: "AI Lesson & Module Builder" },
-    { id: "audio", label: "Audio", icon: Mic, description: "Podcast & Voice Brief Recorder" },
-    { id: "video", label: "Video", icon: Video, description: "Interactive Moot Video Studio" },
-    { id: "mind_map", label: "Mind Map", icon: Brain, description: "Doctrine & Precedent Tree Builder" },
-    { id: "summary", label: "Summary", icon: AlignLeft, description: "Ratio Decidendi Judgment Summarizer" },
-    { id: "quiz", label: "Quiz", icon: CheckSquare, description: "AI Question & MCQ Generator" },
-    { id: "flash_card", label: "Flash Card", icon: Layers, description: "Statutory Concordance Card Maker" },
-    { id: "timeline", label: "Time Line", icon: Clock, description: "Landmark Cases Chronology Builder" },
-    { id: "analyse", label: "Analyse", icon: BarChart3, description: "Cohort Performance & Rank Analytics" },
-    { id: "notes", label: "Notes", icon: PenTool, description: "Faculty Bench Research Notes" },
-    { id: "bookmark", label: "Book Mark", icon: Bookmark, description: "Starred Precedents & Drafts" },
+    { id: "course", label: "Course", icon: Layers, description: "Author Batch Course with Videos & PDFs" },
+    { id: "assignment", label: "Assignment", icon: ClipboardList, description: "Author New Assignment" },
+    { id: "exam", label: "Exam", icon: Award, description: "Schedule Examination" },
+    { id: "question", label: "Question", icon: CheckSquare, description: "Author MCQ / Handwritten Question" },
+    { id: "book", label: "Upload Book", icon: BookOpen, description: "Publish Book / PDF to Library" },
+    { id: "batch", label: "Live Batch", icon: Users, description: "Create Class Section / Batch" },
+    { id: "lesson", label: "Lesson Plan", icon: Calendar, description: "Create Lesson Plan" },
+    { id: "audio", label: "Record Class", icon: Mic, description: "Lecture Audio Studio" },
+    { id: "smart_board", label: "Smart Board", icon: Presentation, description: "Interactive Teaching Board" },
+    { id: "submissions", label: "Evaluate", icon: FileCheck, description: "Grade Student Submissions" },
+    { id: "doubts", label: "Doubts Hub", icon: MessageSquare, description: "Answer Student Doubts" },
+    { id: "tuition", label: "Tuition", icon: UserCheck, description: "Review Tuition Requests" },
   ];
 
   return (
@@ -2364,7 +2363,7 @@ export function TeacherDashboardView({
                   <h2 className="text-sm font-black text-zinc-900 dark:text-zinc-100 tracking-tight">Create</h2>
                 </div>
 
-                {/* 2-Column Grid of 12 Interactive Tools */}
+                {/* 2-Column Grid of 12 Real Faculty Quick-Create Actions */}
                 <div className="bg-zinc-100/80 dark:bg-zinc-900/60 rounded-2xl p-2.5 border border-zinc-200/60 dark:border-zinc-800/80">
                   <div className="grid grid-cols-2 gap-2">
                     {facultyCreateTools.map((tool) => {
@@ -2372,13 +2371,33 @@ export function TeacherDashboardView({
                       return (
                         <button
                           key={tool.id}
+                          title={tool.description}
                           onClick={() => {
-                            if (tool.id === "chapter" || tool.id === "notes") {
-                              setShowUploadBookModal(true);
-                            } else if (tool.id === "quiz") {
+                            if (tool.id === "course") {
+                              setActiveSection("new_folder");
+                              setShowAuthorCourseModal(true);
+                            } else if (tool.id === "assignment") {
+                              setShowCreateAssignmentModal(true);
+                            } else if (tool.id === "exam") {
+                              setShowCreateExamModal(true);
+                            } else if (tool.id === "question") {
                               setActiveSection("test_creator");
-                            } else {
-                              setActiveCreateToolModal(tool.id);
+                            } else if (tool.id === "book") {
+                              setShowUploadBookModal(true);
+                            } else if (tool.id === "batch") {
+                              setShowCreateBatchModal(true);
+                            } else if (tool.id === "lesson") {
+                              setShowCreateLessonModal(true);
+                            } else if (tool.id === "audio") {
+                              setActiveSection("recorded_classes");
+                            } else if (tool.id === "smart_board") {
+                              setActiveSection("smart_board");
+                            } else if (tool.id === "submissions") {
+                              setActiveSection("assessment");
+                            } else if (tool.id === "doubts") {
+                              setActiveSection("doubts_hub");
+                            } else if (tool.id === "tuition") {
+                              setActiveSection("mentorship");
                             }
                           }}
                           className="bg-white dark:bg-zinc-800 hover:bg-amber-50 hover:text-amber-700 dark:hover:bg-zinc-700 rounded-xl p-2.5 flex flex-col items-center justify-center text-center gap-1 shadow-2xs hover:shadow-xs hover:scale-105 active:scale-95 transition-all cursor-pointer group border border-zinc-200/60 dark:border-zinc-700/40"
@@ -2392,51 +2411,19 @@ export function TeacherDashboardView({
                     })}
                   </div>
                 </div>
-
-                {/* 4 Action Cards: Smart Bord /Projects, Combine Study, Slide, Info Graphics */}
-                <div className="space-y-2">
-                  {[
-                    { id: "smartboard", label: "Smart Bord /Projects", icon: Presentation },
-                    { id: "combine_study", label: "Combine Study", icon: Users },
-                    { id: "slide", label: "Slide", icon: Layers },
-                    { id: "infographics", label: "Info Graphics", icon: BarChart3 },
-                  ].map((card) => {
-                    const Icon = card.icon;
-                    return (
-                      <div
-                        key={card.id}
-                        onClick={() => {
-                          if (card.id === "smartboard") {
-                            setActiveSection("smart_board");
-                          } else {
-                            setActiveCreateToolModal(card.id);
-                          }
-                        }}
-                        className="bg-white dark:bg-zinc-900 rounded-2xl p-3 border border-zinc-200/70 dark:border-zinc-800 flex items-center justify-between cursor-pointer hover:shadow-xs hover:border-amber-400 transition-all group shadow-2xs"
-                      >
-                        <div className="text-[11px] font-bold text-zinc-800 dark:text-zinc-200 group-hover:text-amber-500 transition-colors">
-                          {card.label}
-                        </div>
-                        <div className="w-7 h-7 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center group-hover:scale-110 group-hover:bg-amber-500 group-hover:text-black transition-all shrink-0">
-                          <Icon className="w-3.5 h-3.5" />
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
               </div>
 
-              {/* Wakheel AI Assistant Pill */}
+              {/* Start Live Class Pill */}
               <button
-                onClick={() => setActiveCreateToolModal("chat")}
+                onClick={() => setShowLiveClassModal(true)}
                 className="w-full bg-black dark:bg-white text-white dark:text-black px-4 py-2.5 rounded-full flex items-center justify-between shadow-md cursor-pointer hover:scale-102 transition-all border border-zinc-800 dark:border-zinc-200"
               >
                 <div className="flex items-center gap-2">
                   <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
-                  <span className="text-xs font-black">Wakheel AI</span>
+                  <span className="text-xs font-black">Live Classroom</span>
                 </div>
                 <span className="text-[9px] font-mono font-black uppercase px-2 py-0.5 rounded-full bg-amber-500 text-black">
-                  CO-COUNSEL
+                  START LIVE
                 </span>
               </button>
             </div>
@@ -5041,32 +5028,6 @@ export function TeacherDashboardView({
       )}
 
       {/* CREATE STUDIO TOOL MODAL */}
-      {activeCreateToolModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-lg bg-white dark:bg-zinc-900 rounded-3xl p-5 border border-zinc-200/80 dark:border-zinc-800 shadow-xl space-y-3">
-            <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-zinc-900 dark:text-white capitalize">
-                {activeCreateToolModal.replace("_", " ")} Studio Workspace
-              </h3>
-              <button onClick={() => setActiveCreateToolModal(null)} className="text-zinc-400 hover:text-black dark:hover:text-white cursor-pointer">
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            <p className="text-xs text-zinc-600 dark:text-zinc-300">
-              Active tool workspace loaded for <strong>{selectedDepartment}</strong>.
-            </p>
-            <div className="flex justify-end pt-2">
-              <button
-                onClick={() => setActiveCreateToolModal(null)}
-                className="px-4 py-2 rounded-full bg-amber-500 hover:bg-black hover:text-white text-black text-xs font-extrabold cursor-pointer transition-all shadow-xs"
-              >
-                Close Studio
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* LIVE CLASS MODAL */}
       {showLiveClassModal && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">

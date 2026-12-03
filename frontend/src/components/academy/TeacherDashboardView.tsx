@@ -5831,7 +5831,7 @@ export function TeacherDashboardView({
               <div className="p-3.5 rounded-2xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="text-[11px] font-mono font-bold text-amber-600 dark:text-amber-400 uppercase">
-                    Course Study Notes &amp; PDFs ({newCourseNotes.length})
+                    Course Study Notes — PDF Recommended ({newCourseNotes.length})
                   </span>
                 </div>
                 <div className="flex gap-2">
@@ -5839,13 +5839,13 @@ export function TeacherDashboardView({
                     type="text"
                     value={newCourseNoteTitle}
                     onChange={(e) => setNewCourseNoteTitle(e.target.value)}
-                    placeholder="Notes title (optional)"
+                    placeholder="PDF / Notes title (optional)"
                     className="flex-1 p-2 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-xs"
                   />
                   <input
                     ref={courseNoteInputRef}
                     type="file"
-                    accept=".pdf,.doc,.docx,.txt,.md"
+                    accept=".pdf,application/pdf,.doc,.docx,.txt,.md"
                     className="hidden"
                     onChange={(e) => handleUploadCourseNote(e.target.files?.[0] || null)}
                   />
@@ -5856,7 +5856,7 @@ export function TeacherDashboardView({
                     className="px-3 py-2 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-black hover:bg-amber-500 hover:text-black disabled:opacity-50 font-bold text-xs cursor-pointer flex items-center gap-1.5 shrink-0"
                   >
                     <Upload className="w-3.5 h-3.5" />
-                    <span>Upload Notes</span>
+                    <span>Upload PDF Notes</span>
                   </button>
                 </div>
                 {newCourseNotes.length > 0 && (
@@ -5999,7 +5999,7 @@ export function TeacherDashboardView({
                 <input
                   ref={manageNoteInputRef}
                   type="file"
-                  accept=".pdf,.doc,.docx,.txt,.md"
+                  accept=".pdf,application/pdf,.doc,.docx,.txt,.md"
                   className="hidden"
                   onChange={(e) => handleUploadCourseNote(e.target.files?.[0] || null, selectedCourseForManage.id)}
                 />
@@ -6010,7 +6010,7 @@ export function TeacherDashboardView({
                   className="px-4 py-2 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-black hover:bg-amber-500 hover:text-black disabled:opacity-50 font-bold text-xs cursor-pointer flex items-center gap-1.5"
                 >
                   <Upload className="w-3.5 h-3.5" />
-                  <span>Upload Notes</span>
+                  <span>Upload PDF Notes</span>
                 </button>
               </div>
               {(selectedCourseForManage.notes || []).map((n) => (

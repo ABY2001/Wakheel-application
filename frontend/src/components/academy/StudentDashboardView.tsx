@@ -73,6 +73,7 @@ import {
   FlaskConical,
   Radio,
   Pause,
+  Lock,
   Square,
   BookText,
   FolderGit2,
@@ -217,15 +218,10 @@ export function StudentDashboardView({
     | "subject"
     | "practice"
     | "test"
-    | "quiz"
-    | "history"
-    | "search"
-    | "game"
     | "homework"
-    | "assignment"
     | "tuition"
-    | "combine_study"
   >("subject");
+  const [learnPracticeAnswers, setLearnPracticeAnswers] = useState<Record<string, number>>({});
   const [selectedCurriculumTrack, setSelectedCurriculumTrack] = useState<string>("Bar & Consortium Curriculum");
   const [showManageTrackModal, setShowManageTrackModal] = useState<boolean>(false);
   const [activeCreateModal, setActiveCreateModal] = useState<string | null>(null);
@@ -1680,17 +1676,11 @@ export function StudentDashboardView({
   // Wakheel LEARN SECTION DATA (11 SUB-SECTIONS, 6 SUBJECTS, 12 TOOLS)
   // ==============================================================
   const learnSubSectionsList = [
-    { id: "subject" as const, label: "Subject", icon: BookOpen },
+    { id: "subject" as const, label: "Courses", icon: BookOpen },
     { id: "practice" as const, label: "Practice", icon: Target },
-    { id: "test" as const, label: "Test", icon: FileText },
-    { id: "quiz" as const, label: "Quiz", icon: HelpCircle },
-    { id: "history" as const, label: "History", icon: History },
-    { id: "search" as const, label: "Search", icon: Search },
-    { id: "game" as const, label: "Game", icon: Gamepad2 },
-    { id: "homework" as const, label: "Home Work", icon: Layers },
-    { id: "assignment" as const, label: "Assignment", icon: CheckSquare },
-    { id: "tuition" as const, label: "Tuition", icon: UserCheck },
-    { id: "combine_study" as const, label: "Combine Study", icon: Users },
+    { id: "test" as const, label: "Tests", icon: FileText },
+    { id: "homework" as const, label: "Homework", icon: Layers },
+    { id: "tuition" as const, label: "Tuition & Batches", icon: UserCheck },
   ];
 
   const learnSubjects = [
@@ -4540,9 +4530,17 @@ export function StudentDashboardView({
                                   Batch: {course.batchTitle}
                                 </span>
                               )}
-                              {course.batchId && enrolledBatchIds.includes(course.batchId) && (
+                              {(enrolledCourseIds.includes(course.id) ||
+                                course.isEnrolled ||
+                                (course.batchId && enrolledBatchIds.includes(course.batchId)) ||
+                                (course.batchTitle && enrolledBatchIds.includes(course.batchTitle))) ? (
                                 <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-[10px] font-mono font-bold">
-                                  Batch Enrolled ✓
+                                  Enrolled ✓
+                                </span>
+                              ) : (
+                                <span className="px-2 py-0.5 rounded-full bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 text-[10px] font-mono font-bold flex items-center gap-1">
+                                  <Lock className="w-2.5 h-2.5" />
+                                  <span>Enroll to Unlock</span>
                                 </span>
                               )}
                             </div>
@@ -4620,161 +4618,116 @@ export function StudentDashboardView({
               {/* SUB-SECTION 1: SUBJECT */}
               {learnSubSection === "subject" && (
                 <div className="space-y-6">
-                  {/* Header Row */}
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div>
                       <div className="flex items-center gap-2.5 flex-wrap">
                         <h1 className="text-2xl sm:text-3xl font-black text-black dark:text-white tracking-tight">
-                          Subjects
+                          Faculty Courses
                         </h1>
                         <span className="px-3 py-0.5 rounded-full bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/30 text-xs font-bold shadow-2xs">
-                          {selectedCurriculumTrack}
+                          {coursesList.length} Published
                         </span>
                       </div>
                       <p className="text-xs text-zinc-500 dark:text-zinc-400 font-medium mt-1">
-                        Curriculum subjects aligned with your Consortium of NLUs &amp; State Bar standards.
+                        Live-synced masterclasses authored by your faculty with lecture videos, PDF notes, and chapter quizzes.
                       </p>
                     </div>
-
-                    <button
-                      onClick={() => setShowManageTrackModal(true)}
-                      className="self-start sm:self-auto px-4 py-2 rounded-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 hover:border-zinc-400 dark:hover:border-zinc-500 text-zinc-800 dark:text-zinc-200 text-xs font-bold transition-all shadow-2xs cursor-pointer flex items-center gap-1.5"
-                    >
-                      <span>Manage Track</span>
-                      <ChevronRight className="w-3.5 h-3.5 text-zinc-400" />
-                    </button>
                   </div>
 
-                  {/* 2x3 Grid of 6 Subject Cards */}
-                  <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-                    {learnSubjects.map((subj) => {
-                      const matchedCourse =
-                        coursesList.find((c) => c.id === subj.courseRefId) || coursesList[0] || null;
-                      return (
-                        <div
-                          key={subj.id}
-                          onClick={() => {
-                            if (matchedCourse) {
-                              setSelectedCourseForPortal(matchedCourse);
+                  {coursesList.length === 0 ? (
+                    <div className="p-12 rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 text-center space-y-2">
+                      <BookOpen className="w-8 h-8 text-zinc-400 mx-auto" />
+                      <h4 className="text-sm font-bold text-zinc-900 dark:text-white">
+                        No Faculty Courses Published Yet
+                      </h4>
+                      <p className="text-xs text-zinc-500 max-w-md mx-auto">
+                        Courses published by faculty in My Courses will appear here automatically.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+                      {coursesList.map((course) => {
+                        const isEnrolled =
+                          enrolledCourseIds.includes(course.id) ||
+                          Boolean(course.isEnrolled) ||
+                          (course.batchId ? enrolledBatchIds.includes(course.batchId) : false) ||
+                          (course.batchTitle ? enrolledBatchIds.includes(course.batchTitle) : false);
+                        return (
+                          <div
+                            key={course.id}
+                            onClick={() => {
+                              setSelectedCourseForPortal(course);
                               setPortalTab("video");
-                              setPortalVideoPlaying(true);
-                            } else {
-                              alert(`Curriculum masterclass for ${subj.title} will unlock once published by faculty.`);
-                            }
-                          }}
-                          className="rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 p-5 shadow-xs hover:shadow-md hover:border-amber-400/50 dark:hover:border-zinc-700 transition-all flex flex-col justify-between group cursor-pointer relative min-h-[175px]"
-                        >
-                          {/* Top Bar with Category, Title, Lesson count and + button */}
-                          <div>
-                            <div className="flex items-start justify-between gap-3">
-                              <div>
-                                <span
-                                  className={`text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md ${subj.categoryColor}`}
-                                >
-                                  {subj.category}
+                              setPortalVideoPlaying(false);
+                              setPortalActiveVideoIdx(0);
+                              setPortalActiveNoteIdx(0);
+                              setPortalSidebarOpen(true);
+                              setPortalQuizAnswers({});
+                              setPortalQuizSubmitted(false);
+                            }}
+                            className="rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 p-5 shadow-xs hover:shadow-md hover:border-amber-400/50 dark:hover:border-zinc-700 transition-all flex flex-col justify-between group cursor-pointer space-y-4"
+                          >
+                            <div className="space-y-2">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="text-[10px] font-black uppercase tracking-wider px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-600 dark:text-amber-400">
+                                  {course.exam}
                                 </span>
-                                <h3 className="text-base font-bold text-zinc-900 dark:text-white mt-1.5 group-hover:text-amber-500 transition-colors leading-snug">
-                                  {subj.title}
-                                </h3>
-                                <p className="text-xs text-zinc-400 dark:text-zinc-500 font-medium mt-1">
-                                  {subj.chapters} Chapters • {subj.lessons} Lessons
-                                </p>
+                                {course.batchTitle && (
+                                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-md bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">
+                                    Batch: {course.batchTitle}
+                                  </span>
+                                )}
+                                <span className={`text-[10px] font-mono font-bold px-2 py-0.5 rounded-md ${
+                                  isEnrolled
+                                    ? "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400"
+                                    : "bg-zinc-200 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400"
+                                }`}>
+                                  {isEnrolled ? "Enrolled ✓" : "Enroll to Unlock"}
+                                </span>
                               </div>
-
-                              {/* Circular [+] Button in Amber/Yellow */}
-                              <button
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setSelectedCourseForPortal(matchedCourse);
-                                  setPortalTab("video");
-                                  setPortalVideoPlaying(true);
-                                }}
-                                className="w-8 h-8 rounded-full bg-amber-500 hover:bg-black hover:text-white text-black flex items-center justify-center font-black shadow-xs transition-transform group-hover:scale-110 shrink-0 cursor-pointer"
-                                title="Open Subject Learning Portal"
-                              >
-                                <Plus className="w-4 h-4 stroke-[3]" />
-                              </button>
+                              <h3 className="text-base font-bold text-zinc-900 dark:text-white group-hover:text-amber-500 transition-colors leading-snug">
+                                {course.title}
+                              </h3>
+                              <p className="text-xs text-zinc-500 dark:text-zinc-400 line-clamp-2">
+                                {course.description}
+                              </p>
                             </div>
-                          </div>
-
-                          {/* Visual Motif & Meta Description */}
-                          <div className="mt-4 pt-3 border-t border-zinc-100 dark:border-zinc-800/80 flex items-center justify-between">
-                            <div className="flex items-center gap-2">
-                              <div
-                                className={`w-8 h-8 rounded-xl bg-gradient-to-br ${subj.accent} text-white flex items-center justify-center shadow-xs shrink-0`}
-                              >
-                                <BookOpen className="w-4 h-4" />
-                              </div>
-                              <span className="text-[11px] font-mono font-semibold text-zinc-500 dark:text-zinc-400">
-                                {subj.badge}
+                            <div className="flex items-center justify-between pt-3 border-t border-zinc-100 dark:border-zinc-800 text-xs">
+                              <span className="font-mono text-zinc-500">
+                                {course.videos?.length || 0} Videos • {course.notes?.length || 0} Notes
+                              </span>
+                              <span className="flex items-center gap-1 font-bold text-amber-500 group-hover:translate-x-1 transition-transform">
+                                <span>{isEnrolled ? "Open Course" : "View & Enroll"}</span>
+                                <ChevronRight className="w-3.5 h-3.5" />
                               </span>
                             </div>
-
-                            <div className="flex items-center gap-1 text-xs font-bold text-amber-500 group-hover:translate-x-1 transition-transform">
-                              <span>Enter Module</span>
-                              <ChevronRight className="w-3.5 h-3.5" />
-                            </div>
                           </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  {/* Quick Active Lesson Continuation banner */}
-                  <div className="p-5 rounded-2xl bg-zinc-950 text-white border border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
-                    <div className="flex items-center gap-3.5">
-                      <div className="w-10 h-10 rounded-xl bg-amber-500 text-black flex items-center justify-center font-bold shrink-0">
-                        <Play className="w-5 h-5 fill-current ml-0.5" />
-                      </div>
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded bg-amber-500 text-black">
-                            IN PROGRESS
-                          </span>
-                          <span className="text-xs text-zinc-400">Last accessed: 25m ago</span>
-                        </div>
-                        <h4 className="text-sm font-bold text-white mt-0.5">
-                          Constitutional Law: Article 32 Writs &amp; Kesavananda Bharati Ratio
-                        </h4>
-                      </div>
+                        );
+                      })}
                     </div>
-                    <button
-                      onClick={() => {
-                        if (coursesList.length > 0) {
-                          setSelectedCourseForPortal(coursesList[0]);
-                          setPortalTab("video");
-                          setPortalVideoPlaying(true);
-                        } else {
-                          setActiveSection("home");
-                        }
-                      }}
-                      className="px-5 py-2 rounded-full bg-amber-500 hover:bg-white text-black font-extrabold text-xs transition-all cursor-pointer shadow-xs shrink-0"
-                    >
-                      Resume Study
-                    </button>
-                  </div>
+                  )}
                 </div>
               )}
 
               {/* SUB-SECTION 2: PRACTICE */}
+              {/* SUB-SECTION 2: FACULTY PRACTICE DRILLS */}
               {learnSubSection === "practice" && (
                 <div className="space-y-6">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
                       <h2 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-                        Adaptive Practice Drills
+                        Faculty Practice Question Bank
                       </h2>
                       <p className="text-xs text-slate-500 dark:text-zinc-400 font-medium">
-                        Targeted MCQs and principle-fact problems with instant ratio decidendi feedback.
+                        MCQ and handwritten questions authored by your faculty in Test Studio.
                       </p>
                     </div>
-                    {/* Practice Topic Filters */}
                     <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
-                      {["All", "BNS 2023", "Constitutional Law", "Contracts & Torts"].map((filt) => (
+                      {["All", ...Array.from(new Set(facultyQuestions.map((q) => q.subject)))].map((filt) => (
                         <button
                           key={filt}
                           onClick={() => setLearnPracticeFilter(filt)}
-                          className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
+                          className={`px-3 py-1.5 rounded-full text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
                             learnPracticeFilter === filt
                               ? "bg-amber-500 text-black font-extrabold shadow-xs"
                               : "bg-white dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 border border-zinc-200 dark:border-zinc-700"
@@ -4786,51 +4739,90 @@ export function StudentDashboardView({
                     </div>
                   </div>
 
-                  <div className="space-y-4">
-                    {learnPracticeQuestions
-                      .filter((q) => learnPracticeFilter === "All" || q.subject.includes(learnPracticeFilter))
-                      .map((q, idx) => (
-                        <div
-                          key={q.id}
-                          className="p-5 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 space-y-4 shadow-xs"
-                        >
-                          <div className="flex items-center justify-between text-xs">
-                            <span className="font-mono font-bold text-amber-500 bg-amber-500/10 px-2.5 py-1 rounded-md">
-                              Question {idx + 1} • {q.subject}
-                            </span>
-                            <span className="text-zinc-400 dark:text-zinc-500 font-medium">{q.tag}</span>
-                          </div>
-                          <p className="text-sm font-bold text-zinc-900 dark:text-zinc-100">{q.question}</p>
-                          <div className="grid grid-cols-1 gap-2">
-                            {q.options.map((opt, oIdx) => (
-                              <button
-                                key={oIdx}
-                                onClick={() => setGameAnswerSelected(oIdx)}
-                                className="p-3 rounded-xl border border-zinc-200/80 dark:border-zinc-800 text-left text-xs font-medium hover:border-amber-500 dark:hover:border-amber-400 hover:bg-amber-50/50 dark:hover:bg-zinc-800 transition-all cursor-pointer text-zinc-700 dark:text-zinc-200"
-                              >
-                                {opt}
-                              </button>
-                            ))}
-                          </div>
-                          <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950/80 border border-zinc-200/60 dark:border-zinc-800 text-xs text-zinc-600 dark:text-zinc-400 font-medium">
-                            <span className="font-bold text-zinc-900 dark:text-white">Ratio Decidendi: </span>
-                            {q.ratio}
-                          </div>
-                        </div>
-                      ))}
-                  </div>
+                  {facultyQuestions.length === 0 ? (
+                    <div className="p-12 rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 text-center space-y-2">
+                      <Target className="w-8 h-8 text-zinc-400 mx-auto" />
+                      <h4 className="text-sm font-bold text-zinc-900 dark:text-white">
+                        No Practice Questions Published Yet
+                      </h4>
+                      <p className="text-xs text-zinc-500 max-w-md mx-auto">
+                        Questions authored by faculty in Test Studio will appear here for interactive practice.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="space-y-4">
+                      {facultyQuestions
+                        .filter((q) => learnPracticeFilter === "All" || q.subject === learnPracticeFilter)
+                        .map((q, idx) => {
+                          const selectedOpt = learnPracticeAnswers[q.id];
+                          const isAnswered = selectedOpt !== undefined;
+                          return (
+                            <div
+                              key={q.id}
+                              className="p-5 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 space-y-4 shadow-xs"
+                            >
+                              <div className="flex items-center justify-between text-xs">
+                                <span className="font-mono font-bold text-amber-500 bg-amber-500/10 px-2.5 py-1 rounded-md">
+                                  Q{idx + 1} • {q.subject}
+                                </span>
+                                <span className="text-zinc-400 dark:text-zinc-500 font-mono">
+                                  {q.questionType === "handwritten" ? "Handwritten / Descriptive" : "MCQ"} • {q.maxMarks ? `${q.maxMarks} Marks` : "Practice"}
+                                </span>
+                              </div>
+                              {q.principle && (
+                                <p className="text-xs font-semibold text-amber-600 dark:text-amber-400">{q.principle}</p>
+                              )}
+                              <p className="text-sm font-bold text-zinc-900 dark:text-zinc-100">{q.facts || q.principle}</p>
+                              {q.questionType === "handwritten" ? (
+                                <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 text-xs text-zinc-600 dark:text-zinc-400">
+                                  Prepare your written/handwritten answer and attempt this question inside the scheduled Exam Workspace.
+                                </div>
+                              ) : (
+                                <div className="grid grid-cols-1 gap-2">
+                                  {q.options.map((opt, oIdx) => {
+                                    const isSelected = selectedOpt === oIdx;
+                                    const isCorrect = q.correctOption === oIdx;
+                                    return (
+                                      <button
+                                        key={oIdx}
+                                        onClick={() => setLearnPracticeAnswers((prev) => ({ ...prev, [q.id]: oIdx }))}
+                                        className={`p-3 rounded-xl border text-left text-xs font-medium transition-all cursor-pointer ${
+                                          isAnswered && isCorrect
+                                            ? "bg-emerald-500/15 border-emerald-500 text-emerald-700 dark:text-emerald-300 font-bold"
+                                            : isSelected && !isCorrect
+                                            ? "bg-rose-500/15 border-rose-500 text-rose-700 dark:text-rose-300"
+                                            : "border-zinc-200/80 dark:border-zinc-800 text-zinc-700 dark:text-zinc-200 hover:border-amber-500"
+                                        }`}
+                                      >
+                                        {opt}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              )}
+                              {isAnswered && q.rationale && (
+                                <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950/80 border border-zinc-200/60 dark:border-zinc-800 text-xs text-zinc-600 dark:text-zinc-400 font-medium">
+                                  <span className="font-bold text-zinc-900 dark:text-white">Rationale: </span>
+                                  {q.rationale}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                    </div>
+                  )}
                 </div>
               )}
 
-              {/* SUB-SECTION 3: TEST */}
+              {/* SUB-SECTION 3: FACULTY EXAMINATIONS */}
               {learnSubSection === "test" && (
                 <div className="space-y-6">
                   <div>
                     <h2 className="text-2xl font-black text-zinc-900 dark:text-white tracking-tight">
-                      Curricular Unit &amp; Mock Tests
+                      Faculty Scheduled Examinations
                     </h2>
                     <p className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">
-                      Standardized timed CBT assessments under Bar &amp; NLU examination conditions.
+                      Launch scheduled exams in the Exam Workspace (MCQ + Handwritten answers).
                     </p>
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -4841,477 +4833,202 @@ export function StudentDashboardView({
                           No Examinations Published Yet
                         </h4>
                         <p className="text-xs text-zinc-500 max-w-md mx-auto">
-                          Scheduled CBT examinations and mock test packs published by your faculty will appear here automatically.
+                          Scheduled examinations published by your faculty will appear here automatically.
                         </p>
                       </div>
                     ) : (
-                      testSeriesPacks.slice(0, 4).map((tPack) => (
-                      <div
-                        key={tPack.id}
-                        className="p-5 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 shadow-xs flex flex-col justify-between space-y-4"
-                      >
-                        <div>
-                          <div className="flex items-center justify-between">
-                            <span className="text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400">
-                              {tPack.badge}
-                            </span>
-                            <span className="text-xs font-bold text-zinc-500 dark:text-zinc-400">
-                              ★ {tPack.rating}
-                            </span>
-                          </div>
-                          <h3 className="text-base font-bold text-zinc-900 dark:text-white mt-2">
-                            {tPack.title}
-                          </h3>
-                          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">{tPack.conductingBody}</p>
-                          <div className="text-xs font-mono text-zinc-600 dark:text-zinc-300 mt-2 font-medium">
-                            {tPack.testsCount}
-                          </div>
-                        </div>
-                        <button
-                          onClick={() => {
-                            setActiveSection("free_mocks");
-                            setActiveMockTest(sampleFreeMock);
-                            setSelectedAnswers({});
-                            setMockScore(null);
-                          }}
-                          className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-black hover:text-white text-black font-extrabold text-xs transition-all shadow-xs cursor-pointer flex items-center justify-center gap-1.5"
-                        >
-                          <Play className="w-3.5 h-3.5 fill-current" />
-                          <span>Start Timed CBT Test</span>
-                        </button>
-                      </div>
-                    ))
-                    )}
-                  </div>
-                </div>
-              )}
-
-              {/* SUB-SECTION 4: QUIZ */}
-              {learnSubSection === "quiz" && (
-                <div className="space-y-6">
-                  <div>
-                    <h2 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-                      5-Minute Rapid Legal Quiz
-                    </h2>
-                    <p className="text-xs text-slate-500 dark:text-zinc-400 font-medium">
-                      Fast-paced diagnostic questions to cement your statutory recall and latin maxims.
-                    </p>
-                  </div>
-                  <div className="p-6 rounded-3xl bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 space-y-6 shadow-xs">
-                    {coursesList[0]?.quiz && coursesList[0].quiz.length > 0 ? (
-                      <>
-                        {coursesList[0].quiz.map((q, qIdx) => (
-                          <div key={qIdx} className="space-y-3 pb-5 border-b border-slate-100 dark:border-zinc-800">
-                            <h4 className="text-sm font-bold text-slate-900 dark:text-white">
-                              Q{qIdx + 1}. {q.question}
-                            </h4>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                              {q.options.map((opt, oIdx) => (
-                                <button
-                                  key={oIdx}
-                                  onClick={() => {
-                                    setPortalQuizAnswers((prev) => ({ ...prev, [qIdx]: oIdx }));
-                                  }}
-                                  className={`p-3 rounded-xl border text-left text-xs font-semibold transition-all cursor-pointer ${
-                                    portalQuizAnswers[qIdx] === oIdx
-                                      ? "bg-amber-500 text-black border-amber-500 font-bold"
-                                      : "border-slate-200 dark:border-zinc-800 text-slate-700 dark:text-zinc-300 hover:border-amber-400"
-                                  }`}
-                                >
-                                  {opt}
-                                </button>
-                              ))}
-                            </div>
-                          </div>
-                        ))}
-                        <div className="flex justify-end">
-                          <button
-                            onClick={() => setPortalQuizSubmitted(true)}
-                            className="px-6 py-2.5 rounded-full bg-amber-500 hover:bg-black hover:text-white text-black font-extrabold text-xs transition-all shadow-xs cursor-pointer"
+                      testSeriesPacks.map((tPack) => {
+                        const linkedCount = facultyQuestions.filter((q) => q.examId === tPack.id).length;
+                        return (
+                          <div
+                            key={tPack.id}
+                            className="p-5 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 shadow-xs flex flex-col justify-between space-y-4"
                           >
-                            Submit Quiz &amp; Calculate Score
-                          </button>
-                        </div>
-                      </>
-                    ) : (
-                      <div className="py-8 text-center text-xs text-zinc-500">
-                        No active quiz questions authored yet. Questions will appear when published by faculty.
-                      </div>
+                            <div>
+                              <div className="flex items-center justify-between">
+                                <span className="text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400">
+                                  {tPack.badge}
+                                </span>
+                                <span className="text-xs font-mono font-bold text-zinc-500">
+                                  {linkedCount} Questions
+                                </span>
+                              </div>
+                              <h3 className="text-base font-bold text-zinc-900 dark:text-white mt-2">
+                                {tPack.title}
+                              </h3>
+                              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-1">{tPack.conductingBody}</p>
+                              <div className="text-xs font-mono text-zinc-600 dark:text-zinc-300 mt-2 font-medium">
+                                {tPack.testsCount}
+                              </div>
+                            </div>
+                            <button
+                              onClick={() => {
+                                setExamWorkspaceSubmitted(false);
+                                setExamWorkspaceMcqAnswers({});
+                                setExamWorkspaceWrittenAnswers({});
+                                setExamWorkspaceFiles({});
+                                setActiveExamWorkspace(tPack);
+                              }}
+                              className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-black hover:text-white text-black font-extrabold text-xs transition-all shadow-xs cursor-pointer flex items-center justify-center gap-1.5"
+                            >
+                              <Play className="w-3.5 h-3.5 fill-current" />
+                              <span>Open Exam Workspace</span>
+                            </button>
+                          </div>
+                        );
+                      })
                     )}
                   </div>
                 </div>
               )}
 
-              {/* SUB-SECTION 5: HISTORY */}
-              {learnSubSection === "history" && (
-                <div className="space-y-6">
-                  <div>
-                    <h2 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-                      Learning History &amp; Revision Log
-                    </h2>
-                    <p className="text-xs text-slate-500 dark:text-zinc-400 font-medium">
-                      Track your lecture completion, test attempts, and statutory revisions.
-                    </p>
-                  </div>
-                  <div className="space-y-3">
-                    {[
-                      {
-                        title: "Constitutional Law: Article 32 & 226 Writs Masterclass",
-                        duration: "45 mins logged",
-                        time: "Today, 3:15 PM",
-                        type: "Lecture Video",
-                        score: "Completed",
-                      },
-                      {
-                        title: "BNS Section 69 & Deceitful Cohabitation Diagnostic Mock",
-                        duration: "20 Questions",
-                        time: "Yesterday, 6:40 PM",
-                        type: "CBT Mock",
-                        score: "92% Accuracy",
-                      },
-                      {
-                        title: "Law of Torts: Volenti Non Fit Injuria Principle-Fact Drill",
-                        duration: "15 Questions",
-                        time: "2 Days ago",
-                        type: "Practice Drill",
-                        score: "100% Accuracy",
-                      },
-                    ].map((item, i) => (
-                      <div
-                        key={i}
-                        className="p-4 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 flex items-center justify-between gap-4 shadow-2xs"
-                      >
-                        <div className="flex items-center gap-3">
-                          <div className="w-9 h-9 rounded-xl bg-amber-500/10 dark:bg-zinc-800 text-amber-500 dark:text-amber-400 flex items-center justify-center font-bold shrink-0">
-                            <History className="w-4 h-4" />
-                          </div>
-                          <div>
-                            <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">{item.title}</h4>
-                            <p className="text-[11px] text-slate-400 dark:text-zinc-500 font-mono mt-0.5">
-                              {item.type} • {item.duration} • {item.time}
-                            </p>
-                          </div>
-                        </div>
-                        <span className="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400 px-2.5 py-1 rounded-md bg-emerald-50 dark:bg-emerald-950/40 shrink-0">
-                          {item.score}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* SUB-SECTION 6: SEARCH */}
-              {learnSubSection === "search" && (
-                <div className="space-y-6">
-                  <div>
-                    <h2 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-                      Curriculum &amp; Statutory Search
-                    </h2>
-                    <p className="text-xs text-slate-500 dark:text-zinc-400 font-medium">
-                      Search across all enrolled modules, BNS sections, constitutional articles, and case laws.
-                    </p>
-                  </div>
-                  <div className="relative">
-                    <Search className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={learnSearchInput}
-                      onChange={(e) => setLearnSearchInput(e.target.value)}
-                      placeholder="Search section number (e.g. 69 BNS), case title (e.g. Kesavananda), or legal maxim..."
-                      className="w-full pl-11 pr-4 py-3 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-sm text-zinc-900 dark:text-white focus:outline-none focus:border-amber-500 shadow-xs"
-                    />
-                  </div>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    {learnSubjects
-                      .filter((s) => s.title.toLowerCase().includes(learnSearchInput.toLowerCase()))
-                      .map((s) => (
-                        <div
-                          key={s.id}
-                          className="p-4 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 space-y-1 shadow-2xs"
-                        >
-                          <span className="text-[10px] font-mono font-bold text-amber-500">
-                            {s.category}
-                          </span>
-                          <h4 className="text-sm font-bold text-zinc-900 dark:text-white">{s.title}</h4>
-                          <p className="text-xs text-zinc-500 dark:text-zinc-400">{s.metaDesc}</p>
-                        </div>
-                      ))}
-                  </div>
-                </div>
-              )}
-
-              {/* SUB-SECTION 7: GAME */}
-              {learnSubSection === "game" && (
+              {/* SUB-SECTION 4: HOMEWORK & GRADES */}
+              {learnSubSection === "homework" && (
                 <div className="space-y-6">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>
-                      <h2 className="text-2xl font-black text-zinc-900 dark:text-white tracking-tight">
-                        Bare Act Section Sprint (Game)
+                      <h2 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight">
+                        Faculty Assignments &amp; Submissions
                       </h2>
-                      <p className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">
-                        Gamified speed challenges: Match BNS section numbers and Latin maxims before the timer runs out!
+                      <p className="text-xs text-slate-500 dark:text-zinc-400 font-medium">
+                        Submit typed briefs or handwritten uploads and view faculty grades &amp; feedback.
                       </p>
                     </div>
-                    <div className="flex items-center gap-3 bg-white dark:bg-zinc-900 px-4 py-2 rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-2xs">
-                      <div className="text-center">
-                        <span className="text-[10px] text-zinc-400 font-mono block">SCORE</span>
-                        <span className="text-sm font-black text-amber-500 font-mono">{gameScore} pts</span>
-                      </div>
-                      <div className="h-6 w-px bg-zinc-200 dark:border-zinc-800" />
-                      <div className="text-center">
-                        <span className="text-[10px] text-zinc-400 font-mono block">STREAK</span>
-                        <span className="text-sm font-black text-emerald-500 font-mono">{gameStreak} 🔥</span>
-                      </div>
-                    </div>
+                    <button
+                      onClick={() => setActiveSection("homework")}
+                      className="px-4 py-2 rounded-full bg-amber-500 hover:bg-black hover:text-white text-black font-extrabold text-xs transition-all cursor-pointer shrink-0"
+                    >
+                      Open Full Homework Hub
+                    </button>
                   </div>
-
-                  {/* Active Question Card */}
-                  <div className="p-6 sm:p-8 rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 space-y-6 shadow-xs">
-                    <div className="space-y-2 text-center max-w-md mx-auto">
-                      <span className="text-[10px] font-mono font-bold uppercase px-3 py-1 rounded-full bg-rose-500/10 text-rose-600 dark:text-rose-400">
-                        CRIMINAL OFFENSE
-                      </span>
-                      <h3 className="text-xl sm:text-2xl font-black text-zinc-900 dark:text-white">
-                        {gameSprintQuestions[gameSprintQuestionIdx].crime}
-                      </h3>
-                      <p className="text-xs text-zinc-400 dark:text-zinc-500 font-mono">
-                        Reference: {gameSprintQuestions[gameSprintQuestionIdx].ipcOld}
-                      </p>
+                  {homeworkList.length === 0 ? (
+                    <div className="p-10 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 text-center space-y-2">
+                      <Layers className="w-8 h-8 text-zinc-400 mx-auto" />
+                      <h4 className="text-sm font-bold text-zinc-900 dark:text-white">No Assignments Posted Yet</h4>
+                      <p className="text-xs text-zinc-500">Assignments authored by faculty will appear here.</p>
                     </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-xl mx-auto">
-                      {gameSprintQuestions[gameSprintQuestionIdx].options.map((opt, oIdx) => {
-                        const isCorrect = oIdx === gameSprintQuestions[gameSprintQuestionIdx].correctIdx;
+                  ) : (
+                    <div className="space-y-3">
+                      {homeworkList.map((hw) => {
+                        const sub = submissionsList.find((s) => s.assignmentId === hw.id);
                         return (
-                          <button
-                            key={oIdx}
-                            onClick={() => {
-                              if (isCorrect) {
-                                setGameScore((prev) => prev + 50);
-                                setGameStreak((prev) => prev + 1);
-                              } else {
-                                setGameStreak(0);
-                              }
-                              setGameSprintQuestionIdx((prev) => (prev + 1) % gameSprintQuestions.length);
-                            }}
-                            className="p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-800/80 hover:bg-amber-500 hover:text-black border border-zinc-200 dark:border-zinc-700 text-sm font-bold text-zinc-800 dark:text-white transition-all cursor-pointer shadow-2xs hover:scale-102 active:scale-98"
+                          <div
+                            key={hw.id}
+                            className="p-5 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs"
                           >
-                            {opt}
-                          </button>
+                            <div className="space-y-1">
+                              <div className="flex items-center gap-2">
+                                <span className="text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400">
+                                  {hw.badge}
+                                </span>
+                                <span className="text-xs text-slate-400 font-mono">Due: {hw.dueDate}</span>
+                                {sub && (
+                                  <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                                    {sub.status === "Graded" ? `Graded: ${sub.grade}` : "Submitted ✓"}
+                                  </span>
+                                )}
+                              </div>
+                              <h4 className="text-sm font-bold text-slate-900 dark:text-white">{hw.title}</h4>
+                              <p className="text-xs text-slate-500 dark:text-zinc-400">
+                                {hw.subject} • Faculty: {hw.faculty}
+                              </p>
+                              {sub?.feedback && (
+                                <p className="text-xs text-zinc-600 dark:text-zinc-300 bg-zinc-50 dark:bg-zinc-950 p-2.5 rounded-xl border border-zinc-200 dark:border-zinc-800 mt-2">
+                                  <strong>Faculty Feedback:</strong> {sub.feedback}
+                                </p>
+                              )}
+                            </div>
+                            <button
+                              onClick={() => setActiveSection("homework")}
+                              className="px-4 py-2 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-black font-bold text-xs cursor-pointer hover:bg-amber-500 hover:text-black transition-colors shrink-0"
+                            >
+                              {sub ? "View Submission" : "Submit / Upload"}
+                            </button>
+                          </div>
                         );
                       })}
                     </div>
-                  </div>
+                  )}
                 </div>
               )}
 
-              {/* SUB-SECTION 8: HOMEWORK */}
-              {learnSubSection === "homework" && (
-                <div className="space-y-6">
-                  <div>
-                    <h2 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-                      Curricular Home Work &amp; Case Briefs
-                    </h2>
-                    <p className="text-xs text-slate-500 dark:text-zinc-400 font-medium">
-                      Assigned drafting exercises and case brief submissions.
-                    </p>
-                  </div>
-                  <div className="space-y-3">
-                    {homeworkList.map((hw) => (
-                      <div
-                        key={hw.id}
-                        className="p-5 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs"
-                      >
-                        <div className="space-y-1">
-                          <div className="flex items-center gap-2">
-                            <span className="text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded bg-amber-500/10 dark:bg-zinc-800 text-amber-600 dark:text-amber-400">
-                              {hw.badge}
-                            </span>
-                            <span className="text-xs text-slate-400 font-mono">Due: {hw.dueDate}</span>
-                          </div>
-                          <h4 className="text-sm font-bold text-slate-900 dark:text-white">{hw.title}</h4>
-                          <p className="text-xs text-slate-500 dark:text-zinc-400">
-                            {hw.subject} • Faculty: {hw.faculty}
-                          </p>
-                        </div>
-                        <button
-                          onClick={() => setActiveCreateModal("notes")}
-                          className="px-4 py-2 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-black font-bold text-xs cursor-pointer hover:bg-amber-500 dark:hover:bg-amber-400 transition-colors shrink-0"
-                        >
-                          Submit Brief
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* SUB-SECTION 9: ASSIGNMENT */}
-              {learnSubSection === "assignment" && (
-                <div className="space-y-6">
-                  <div>
-                    <h2 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-                      Moot Memorials &amp; Drafting Assignments
-                    </h2>
-                    <p className="text-xs text-slate-500 dark:text-zinc-400 font-medium">
-                      Formal legal drafting reviews evaluated by High Court advocates.
-                    </p>
-                  </div>
-                  <div className="space-y-3">
-                    {[
-                      {
-                        title: "Moot Court Problem 01: Artificial Intelligence & Defamation Memorial",
-                        marks: "48/50 Marks",
-                        status: "Evaluated by Senior Advocate",
-                        feedback: "Excellent citation of Puttaswamy right to privacy; refine the writ prayer formatting.",
-                      },
-                      {
-                        title: "Criminal Appellate Drafting: Appeal against Conviction under Section 103 BNS",
-                        marks: "Pending Evaluation",
-                        status: "Submitted on Nov 17",
-                        feedback: "Under chamber review.",
-                      },
-                    ].map((asg, i) => (
-                      <div
-                        key={i}
-                        className="p-5 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 space-y-2 shadow-xs"
-                      >
-                        <div className="flex items-center justify-between">
-                          <h4 className="text-sm font-bold text-slate-900 dark:text-white">{asg.title}</h4>
-                          <span className="text-xs font-mono font-bold text-emerald-600 dark:text-emerald-400 px-2.5 py-1 rounded-md bg-emerald-50 dark:bg-emerald-950/40">
-                            {asg.marks}
-                          </span>
-                        </div>
-                        <p className="text-xs text-slate-500 dark:text-zinc-400 font-medium">{asg.status}</p>
-                        <p className="text-xs text-slate-600 dark:text-zinc-300 bg-slate-50 dark:bg-zinc-950 p-3 rounded-xl border border-slate-200/60 dark:border-zinc-800">
-                          <strong>Faculty Feedback:</strong> {asg.feedback}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* SUB-SECTION 10: TUITION */}
+              {/* SUB-SECTION 5: TUITION & LIVE BATCHES */}
               {learnSubSection === "tuition" && (
                 <div className="space-y-6">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                     <div>
                       <h2 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-                        1-on-1 Advocate Tuition &amp; Mentorship
+                        Tuition &amp; Live Batches
                       </h2>
                       <p className="text-xs text-slate-500 dark:text-zinc-400 font-medium">
-                        Personal legal chambers coaching with High Court and Supreme Court advocates.
+                        Direct faculty mentorship chamber status and live interactive cohorts.
                       </p>
                     </div>
                     <button
-                      onClick={() => setActiveSection("tutors")}
+                      onClick={() => setActiveSection("tuition_mode")}
                       className="px-4 py-2 rounded-full bg-amber-500 hover:bg-black hover:text-white text-black font-extrabold text-xs transition-all cursor-pointer shadow-xs shrink-0"
                     >
-                      Browse All Advocate Tutors
+                      {tuitionStatus === "approved" ? "Open Tuition Chamber" : "Manage Tuition Access"}
                     </button>
                   </div>
+
+                  <div className="p-4 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-center justify-between gap-4">
+                    <div>
+                      <span className="text-[10px] font-mono font-bold uppercase text-zinc-400">Chamber Access Status</span>
+                      <div className="text-sm font-bold text-zinc-900 dark:text-white mt-0.5 capitalize">
+                        {tuitionStatus === "approved"
+                          ? "Approved — 1-on-1 Faculty Chamber Active"
+                          : tuitionStatus === "pending"
+                          ? "Pending Faculty Review"
+                          : "Not Requested Yet"}
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => setActiveSection("tuition_mode")}
+                      className="px-4 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 text-xs font-bold hover:border-amber-500 cursor-pointer"
+                    >
+                      {tuitionStatus === "approved" ? "Enter Chamber" : "Request Access"}
+                    </button>
+                  </div>
+
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    {tutorsList.length === 0 ? (
+                    {liveBatchesList.length === 0 ? (
                       <div className="p-10 rounded-2xl bg-white dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 text-center space-y-2 col-span-full">
-                        <UserCheck className="w-8 h-8 text-zinc-400 mx-auto" />
-                        <h4 className="text-sm font-bold text-zinc-900 dark:text-white">
-                          No Advocate Mentors Listed Yet
-                        </h4>
-                        <p className="text-xs text-zinc-500 max-w-md mx-auto">
-                          Use Tuition Mode to submit a chamber access request and connect directly with verified Wakheel Faculty.
-                        </p>
+                        <Video className="w-8 h-8 text-zinc-400 mx-auto" />
+                        <h4 className="text-sm font-bold text-zinc-900 dark:text-white">No Live Batches Scheduled Yet</h4>
+                        <p className="text-xs text-zinc-500">Batches created by faculty will appear here.</p>
                       </div>
                     ) : (
-                      tutorsList.slice(0, 2).map((tutor) => (
-                      <div
-                        key={tutor.id}
-                        className="p-5 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 shadow-xs flex flex-col justify-between space-y-4"
-                      >
-                        <div className="flex items-start gap-3.5">
+                      liveBatchesList.map((batch) => {
+                        const isBatchEnrolled = enrolledBatchIds.includes(batch.id) || enrolledBatchIds.includes(batch.title);
+                        return (
                           <div
-                            className={`w-12 h-12 rounded-xl flex items-center justify-center font-bold text-sm shrink-0 ${tutor.avatarBg}`}
+                            key={batch.id}
+                            className="p-5 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 shadow-xs flex flex-col justify-between space-y-4"
                           >
-                            {tutor.name
-                              .split(" ")
-                              .map((n) => n[0])
-                              .slice(0, 2)
-                              .join("")}
+                            <div>
+                              <span className="text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded bg-amber-500/10 text-amber-600 dark:text-amber-400">
+                                {batch.exam}
+                              </span>
+                              <h4 className="text-sm font-bold text-slate-900 dark:text-white mt-2">{batch.title}</h4>
+                              <p className="text-xs text-slate-500 dark:text-zinc-400 mt-1">
+                                {batch.faculty} • {batch.schedule}
+                              </p>
+                            </div>
+                            <button
+                              onClick={() => setActiveSection("batches")}
+                              className={`w-full py-2.5 rounded-xl font-extrabold text-xs transition-all shadow-xs cursor-pointer ${
+                                isBatchEnrolled
+                                  ? "bg-emerald-500 text-black"
+                                  : "bg-amber-500 hover:bg-black hover:text-white text-black"
+                              }`}
+                            >
+                              {isBatchEnrolled ? "Enrolled ✓ • Go to Live Classes" : "View & Join Batch"}
+                            </button>
                           </div>
-                          <div>
-                            <h4 className="text-sm font-bold text-slate-900 dark:text-white">{tutor.name}</h4>
-                            <p className="text-xs text-slate-500 dark:text-zinc-400">{tutor.title}</p>
-                            <span className="text-[11px] font-mono text-amber-600 dark:text-amber-400 font-semibold block mt-1">
-                              {tutor.specialties.join(" • ")}
-                            </span>
-                          </div>
-                        </div>
-                        <button
-                          onClick={() => {
-                            setPurchaseItem({
-                              type: "tutor",
-                              title: `1-on-1 Tuition Session with ${tutor.name}`,
-                              price: tutor.hourlyRate,
-                              originalPrice: tutor.hourlyRate + 400,
-                              features: tutor.specialties,
-                            });
-                          }}
-                          className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-black hover:text-white text-black font-extrabold text-xs transition-all shadow-xs cursor-pointer"
-                        >
-                          Book 1-on-1 Chamber Slot (₹{tutor.hourlyRate}/hr)
-                        </button>
-                      </div>
-                    ))
+                        );
+                      })
                     )}
-                  </div>
-                </div>
-              )}
-
-              {/* SUB-SECTION 11: COMBINE STUDY */}
-              {learnSubSection === "combine_study" && (
-                <div className="space-y-6">
-                  <div>
-                    <h2 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-                      Combine Study &amp; Peer Moot Circles
-                    </h2>
-                    <p className="text-xs text-slate-500 dark:text-zinc-400 font-medium">
-                      Join active virtual study tables with fellow law aspirants and co-solve complex passages.
-                    </p>
-                  </div>
-                  <div className="space-y-3">
-                    {peerStudyRooms.map((room) => (
-                      <div
-                        key={room.id}
-                        className="p-5 rounded-2xl bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs"
-                      >
-                        <div className="space-y-1">
-                          <div className="flex items-center gap-2">
-                            {room.activeNow ? (
-                              <span className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 text-[10px] font-mono font-bold">
-                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping" />
-                                LIVE ROOM
-                              </span>
-                            ) : (
-                              <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-zinc-800 text-slate-500 text-[10px] font-mono font-bold">
-                                SCHEDULED
-                              </span>
-                            )}
-                            <span className="text-xs text-slate-400 font-mono">
-                              {room.members} Aspirants Studying
-                            </span>
-                          </div>
-                          <h4 className="text-sm font-bold text-slate-900 dark:text-white">{room.name}</h4>
-                          <p className="text-xs text-slate-500 dark:text-zinc-400">Current Topic: {room.topic}</p>
-                        </div>
-                        <button
-                          onClick={() => setShowFloatingAI(true)}
-                          className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-black hover:text-white text-black font-extrabold text-xs transition-all shadow-xs cursor-pointer shrink-0"
-                        >
-                          Enter Study Room
-                        </button>
-                      </div>
-                    ))}
                   </div>
                 </div>
               )}
@@ -5344,7 +5061,7 @@ export function StudentDashboardView({
                             } else if (tool.id === "bookmark") {
                               setShowBookmarksDrawer(true);
                             } else if (tool.id === "quiz") {
-                              setLearnSubSection("quiz");
+                              setLearnSubSection("practice");
                             } else if (tool.id === "analyse") {
                               setActiveSection("analytics");
                             } else {
@@ -10257,6 +9974,11 @@ export function StudentDashboardView({
       {/* 7. Wakheel COURSE LEARNING PORTAL MODAL (OPEN PORTAL >)          */}
       {/* ============================================================== */}
       {selectedCourseForPortal && (() => {
+        const isCourseEnrolled =
+          enrolledCourseIds.includes(selectedCourseForPortal.id) ||
+          Boolean(selectedCourseForPortal.isEnrolled) ||
+          (Boolean(selectedCourseForPortal.batchId) && enrolledBatchIds.includes(selectedCourseForPortal.batchId)) ||
+          (Boolean(selectedCourseForPortal.batchTitle) && enrolledBatchIds.includes(selectedCourseForPortal.batchTitle));
         const portalVideos: any[] = selectedCourseForPortal.videos || [];
         const portalNotes: any[] = selectedCourseForPortal.notes || [];
         const curriculumEntries: Array<{ key: string; kind: "video" | "note"; index: number; title: string; subtitle?: string }> = [];
@@ -10327,7 +10049,7 @@ export function StudentDashboardView({
                 </div>
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                {currentEntryIdx > 0 && (
+                {isCourseEnrolled && currentEntryIdx > 0 && (
                   <button
                     type="button"
                     onClick={() => goToEntry(curriculumEntries[currentEntryIdx - 1])}
@@ -10337,7 +10059,7 @@ export function StudentDashboardView({
                     <span>Previous</span>
                   </button>
                 )}
-                {currentEntryIdx >= 0 && (
+                {isCourseEnrolled && currentEntryIdx >= 0 && (
                   <button
                     type="button"
                     onClick={() => {
@@ -10356,12 +10078,12 @@ export function StudentDashboardView({
                 <button
                   onClick={() => handleToggleEnrollCourse(selectedCourseForPortal.id)}
                   className={`px-3 py-1.5 rounded-xl text-xs font-extrabold transition-colors cursor-pointer ${
-                    enrolledCourseIds.includes(selectedCourseForPortal.id)
+                    isCourseEnrolled
                       ? "bg-emerald-500 text-black"
                       : "bg-amber-500 hover:bg-white text-black"
                   }`}
                 >
-                  {enrolledCourseIds.includes(selectedCourseForPortal.id) ? "Enrolled ✓" : "Enroll in Course"}
+                  {isCourseEnrolled ? "Enrolled ✓" : "Enroll in Course"}
                 </button>
                 <button
                   onClick={() => setSelectedCourseForPortal(null)}
@@ -10392,18 +10114,21 @@ export function StudentDashboardView({
                   {/* Course Discussions Shortcut */}
                   <button
                     type="button"
-                    onClick={() => setPortalTab("forum")}
-                    className={`px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between text-xs font-bold transition-colors cursor-pointer ${
-                      portalTab === "forum"
-                        ? "bg-amber-500/15 text-amber-600 dark:text-amber-400"
-                        : "text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800"
+                    disabled={!isCourseEnrolled}
+                    onClick={() => isCourseEnrolled && setPortalTab("forum")}
+                    className={`px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 flex items-center justify-between text-xs font-bold transition-colors ${
+                      !isCourseEnrolled
+                        ? "opacity-50 cursor-not-allowed text-zinc-400"
+                        : portalTab === "forum"
+                        ? "bg-amber-500/15 text-amber-600 dark:text-amber-400 cursor-pointer"
+                        : "text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
                     }`}
                   >
                     <span className="flex items-center gap-2">
                       <MessageSquare className="w-3.5 h-3.5 text-indigo-500" />
                       <span>Course Discussions</span>
                     </span>
-                    <ChevronRight className="w-3.5 h-3.5 opacity-60" />
+                    {!isCourseEnrolled ? <Lock className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5 opacity-60" />}
                   </button>
 
                   {/* Curriculum Items (Videos + Notes) */}
@@ -10415,22 +10140,28 @@ export function StudentDashboardView({
                     ) : (
                       curriculumEntries.map((entry) => {
                         const isActive =
-                          (portalTab === "video" && entry.kind === "video" && entry.index === portalActiveVideoIdx) ||
-                          (portalTab === "notes" && entry.kind === "note" && entry.index === portalActiveNoteIdx);
-                        const isDone = completedKeys.includes(entry.key);
+                          isCourseEnrolled &&
+                          ((portalTab === "video" && entry.kind === "video" && entry.index === portalActiveVideoIdx) ||
+                            (portalTab === "notes" && entry.kind === "note" && entry.index === portalActiveNoteIdx));
+                        const isDone = isCourseEnrolled && completedKeys.includes(entry.key);
                         return (
                           <button
                             key={entry.key}
                             type="button"
-                            onClick={() => goToEntry(entry)}
-                            className={`w-full px-4 py-3 text-left flex items-start gap-2.5 transition-colors cursor-pointer ${
-                              isActive
-                                ? "bg-white dark:bg-zinc-950 border-l-4 border-l-amber-500"
-                                : "hover:bg-zinc-100 dark:hover:bg-zinc-800/60"
+                            disabled={!isCourseEnrolled}
+                            onClick={() => isCourseEnrolled && goToEntry(entry)}
+                            className={`w-full px-4 py-3 text-left flex items-start gap-2.5 transition-colors ${
+                              !isCourseEnrolled
+                                ? "opacity-60 cursor-not-allowed"
+                                : isActive
+                                ? "bg-white dark:bg-zinc-950 border-l-4 border-l-amber-500 cursor-pointer"
+                                : "hover:bg-zinc-100 dark:hover:bg-zinc-800/60 cursor-pointer"
                             }`}
                           >
                             <div className="relative shrink-0 mt-0.5">
-                              {entry.kind === "video" ? (
+                              {!isCourseEnrolled ? (
+                                <Lock className="w-4 h-4 text-zinc-400" />
+                              ) : entry.kind === "video" ? (
                                 <Video className={`w-4 h-4 ${isActive ? "text-amber-500" : "text-zinc-500"}`} />
                               ) : (
                                 <FileText className={`w-4 h-4 ${isActive ? "text-amber-500" : "text-zinc-500"}`} />
@@ -10455,14 +10186,21 @@ export function StudentDashboardView({
                     {/* Chapter Practice Quiz */}
                     <button
                       type="button"
-                      onClick={() => setPortalTab("quiz")}
-                      className={`w-full px-4 py-3 text-left flex items-center gap-2.5 transition-colors cursor-pointer ${
-                        portalTab === "quiz"
-                          ? "bg-white dark:bg-zinc-950 border-l-4 border-l-amber-500 font-bold"
-                          : "hover:bg-zinc-100 dark:hover:bg-zinc-800/60"
+                      disabled={!isCourseEnrolled}
+                      onClick={() => isCourseEnrolled && setPortalTab("quiz")}
+                      className={`w-full px-4 py-3 text-left flex items-center gap-2.5 transition-colors ${
+                        !isCourseEnrolled
+                          ? "opacity-50 cursor-not-allowed"
+                          : portalTab === "quiz"
+                          ? "bg-white dark:bg-zinc-950 border-l-4 border-l-amber-500 font-bold cursor-pointer"
+                          : "hover:bg-zinc-100 dark:hover:bg-zinc-800/60 cursor-pointer"
                       }`}
                     >
-                      <CheckSquare className="w-4 h-4 text-amber-500 shrink-0" />
+                      {!isCourseEnrolled ? (
+                        <Lock className="w-4 h-4 text-zinc-400 shrink-0" />
+                      ) : (
+                        <CheckSquare className="w-4 h-4 text-amber-500 shrink-0" />
+                      )}
                       <span className="text-xs text-zinc-700 dark:text-zinc-300">
                         Chapter Practice Quiz ({selectedCourseForPortal.quiz?.length || 0})
                       </span>
@@ -10473,6 +10211,43 @@ export function StudentDashboardView({
 
               {/* Modal Body Content */}
               <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6">
+              {!isCourseEnrolled ? (
+                <div className="h-full min-h-[360px] flex flex-col items-center justify-center text-center p-6 sm:p-10 rounded-3xl bg-zinc-50 dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800 space-y-4">
+                  <div className="w-16 h-16 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-500 flex items-center justify-center">
+                    <Lock className="w-8 h-8" />
+                  </div>
+                  <div className="space-y-1.5 max-w-md">
+                    <span className="text-[10px] font-mono font-bold uppercase px-2.5 py-0.5 rounded-full bg-amber-500 text-black">
+                      Enrollment Required
+                    </span>
+                    <h4 className="text-xl font-black text-black dark:text-white pt-1">
+                      {selectedCourseForPortal.title}
+                    </h4>
+                    <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
+                      Only students enrolled in this course can watch lecture videos, preview or download PDF notes, and attempt chapter quizzes.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-4 text-xs font-mono text-zinc-500">
+                    <span>{portalVideos.length} Lecture Videos</span>
+                    <span>•</span>
+                    <span>{portalNotes.length} Study Notes</span>
+                    {selectedCourseForPortal.batchTitle && (
+                      <>
+                        <span>•</span>
+                        <span>Batch: {selectedCourseForPortal.batchTitle}</span>
+                      </>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleToggleEnrollCourse(selectedCourseForPortal.id)}
+                    className="px-6 py-3 rounded-2xl bg-amber-500 hover:bg-black hover:text-white text-black font-extrabold text-xs transition-all shadow-md cursor-pointer"
+                  >
+                    Enroll in Course &amp; Unlock Content
+                  </button>
+                </div>
+              ) : (
+              <>
               {portalTab === "video" && (
                 <div className="space-y-5">
                   {selectedCourseForPortal.videos && selectedCourseForPortal.videos.length > 0 ? (
@@ -10625,16 +10400,20 @@ export function StudentDashboardView({
                                   className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-black hover:text-white text-black font-extrabold text-xs flex items-center gap-1.5 transition-all cursor-pointer shadow-xs"
                                 >
                                   <Download className="w-3.5 h-3.5" />
-                                  <span>Download</span>
+                                  <span>
+                                    {(note.url?.toLowerCase().includes(".pdf") || note.fileName?.toLowerCase().endsWith(".pdf"))
+                                      ? "Download PDF (Offline)"
+                                      : "Download (Offline)"}
+                                  </span>
                                 </button>
                               )}
                             </div>
                           </div>
-                          {note.url && note.url.toLowerCase().endsWith(".pdf") && (
+                          {note.url && (note.url.toLowerCase().includes(".pdf") || note.fileName?.toLowerCase().endsWith(".pdf")) && (
                             <iframe
                               src={note.url}
                               title={note.title}
-                              className="w-full h-[60vh] rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white"
+                              className="w-full h-[65vh] rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white"
                             />
                           )}
                           {note.content && (
@@ -10783,7 +10562,9 @@ export function StudentDashboardView({
                   </div>
                 </div>
               )}
-            </div>
+              </>
+              )}
+              </div>
             </div>
           </div>
         </div>

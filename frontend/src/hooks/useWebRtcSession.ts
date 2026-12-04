@@ -12,6 +12,20 @@ export interface WebRtcPeerInfo {
   isScreenSharing?: boolean;
 }
 
+export type SmartBoardSyncEvent =
+  | {
+      kind: "stroke";
+      x0: number;
+      y0: number;
+      x1: number;
+      y1: number;
+      color: string;
+      lineWidth: number;
+      tool: "pen" | "highlighter" | "eraser";
+    }
+  | { kind: "clear" }
+  | { kind: "toggle"; isOpen: boolean };
+
 export interface UseWebRtcSessionOptions {
   roomId?: string;
   peerId?: string;
@@ -21,6 +35,7 @@ export interface UseWebRtcSessionOptions {
   autoConnect?: boolean;
   onRemoteStreamAdded?: (peerId: string, stream: MediaStream) => void;
   onRemoteStreamRemoved?: (peerId: string) => void;
+  onSmartBoardEvent?: (event: SmartBoardSyncEvent) => void;
 }
 
 const ICE_SERVERS: RTCConfiguration = {
@@ -39,6 +54,7 @@ export function useWebRtcSession({
   autoConnect = false,
   onRemoteStreamAdded,
   onRemoteStreamRemoved,
+  onSmartBoardEvent,
 }: UseWebRtcSessionOptions = {}) {
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [remoteStreams, setRemoteStreams] = useState<Map<string, MediaStream>>(new Map());
@@ -58,10 +74,12 @@ export function useWebRtcSession({
 
   const onRemoteStreamAddedRef = useRef(onRemoteStreamAdded);
   const onRemoteStreamRemovedRef = useRef(onRemoteStreamRemoved);
+  const onSmartBoardEventRef = useRef(onSmartBoardEvent);
 
   useEffect(() => {
     onRemoteStreamAddedRef.current = onRemoteStreamAdded;
     onRemoteStreamRemovedRef.current = onRemoteStreamRemoved;
+    onSmartBoardEventRef.current = onSmartBoardEvent;
   });
 
   // Safe WebSocket sender
@@ -281,6 +299,13 @@ export function useWebRtcSession({
               break;
             }
 
+            case "webrtc:smartboard_event": {
+              if (payload.event && onSmartBoardEventRef.current) {
+                onSmartBoardEventRef.current(payload.event);
+              }
+              break;
+            }
+
             case "webrtc:peer_left": {
               const { peerId: departingPeerId } = payload;
               setRoomPeers((prev) => prev.filter((p) => p.peerId !== departingPeerId));
@@ -462,6 +487,17 @@ export function useWebRtcSession({
     };
   }, [autoConnect, connect, leaveSession]);
 
+  const sendSmartBoardEvent = useCallback(
+    (event: SmartBoardSyncEvent) => {
+      sendWs("webrtc:smartboard_event", {
+        roomId,
+        senderPeerId: myPeerIdRef.current,
+        event,
+      });
+    },
+    [roomId, sendWs]
+  );
+
   return {
     localStream,
     remoteStreams,
@@ -477,6 +513,7 @@ export function useWebRtcSession({
     toggleMic,
     toggleCamera,
     toggleScreenShare,
+    sendSmartBoardEvent,
     leaveSession,
   };
 }

@@ -492,6 +492,23 @@ export const initWebSocketServer = (httpServer) => {
             break;
           }
 
+          case "webrtc:smartboard_event": {
+            const { roomId, event, senderPeerId } = payload;
+            if (roomId && event) {
+              broadcastToMediaRoom(
+                roomId,
+                {
+                  type: "webrtc:smartboard_event",
+                  roomId,
+                  senderPeerId,
+                  event,
+                },
+                ws
+              );
+            }
+            break;
+          }
+
           case "webrtc:leave": {
             const { roomId, peerId } = payload;
             const room = mediaRooms.get(roomId);

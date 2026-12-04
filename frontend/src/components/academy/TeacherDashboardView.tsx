@@ -1927,8 +1927,8 @@ export function TeacherDashboardView({
       {/* ============================================================== */}
       <div className="flex-1 flex flex-col min-w-0 bg-zinc-50/70 dark:bg-black text-black dark:text-white min-h-screen">
         {/* Top Header Strip with Filters (Wakheel White & Amber System) */}
-        <header className="sticky top-0 z-20 bg-white/95 dark:bg-zinc-950/95 backdrop-blur-md border-b border-zinc-200/80 dark:border-zinc-800 min-h-16 py-2 flex flex-wrap items-center justify-between px-4 sm:px-6 gap-2.5 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
-          <div className="flex items-center gap-2 min-w-0 flex-wrap">
+        <header className="sticky top-0 z-20 bg-white/95 dark:bg-zinc-950/95 backdrop-blur-md border-b border-zinc-200/80 dark:border-zinc-800 h-16 flex items-center justify-between px-4 sm:px-6 gap-3 shadow-[0_1px_3px_rgba(0,0,0,0.03)]">
+          <div className="flex items-center gap-2 min-w-0 shrink-0">
             <button
               onClick={() => setMobileSidebarOpen(true)}
               className="md:hidden p-2 rounded-xl text-black dark:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer shrink-0"
@@ -1993,13 +1993,9 @@ export function TeacherDashboardView({
             </div>
           </div>
 
-          {/* Right Header Actions: Globe, Search, Trophy, Avatar */}
-          <div className="flex items-center flex-wrap justify-end gap-2 min-w-0">
-            <button className="hidden sm:inline-flex p-2 rounded-full text-zinc-500 hover:text-black dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer" title="Language">
-              <Globe className="w-4 h-4 text-amber-500" />
-            </button>
-
-            <div className="relative w-36 sm:w-44 2xl:w-56">
+          {/* Right Header Actions */}
+          <div className="flex items-center justify-end gap-1.5 xl:gap-2 min-w-0">
+            <div className="relative w-28 sm:w-36 xl:w-40 2xl:w-48 shrink">
               <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
@@ -2010,17 +2006,16 @@ export function TeacherDashboardView({
               />
             </div>
 
-            <button className="hidden sm:inline-flex p-2 rounded-full text-zinc-500 hover:text-black dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer" title="Rankings">
-              <Trophy className="w-4 h-4 text-amber-500" />
-            </button>
-
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 text-[11px] font-mono text-zinc-700 dark:text-zinc-300">
+            <div
+              title={isAcademyWsConnected ? "Live Sync Connected" : "Offline"}
+              className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 text-[11px] font-mono text-zinc-700 dark:text-zinc-300 whitespace-nowrap shrink-0"
+            >
               <span
                 className={`w-2 h-2 rounded-full ${
                   isAcademyWsConnected ? "bg-amber-400 animate-pulse" : "bg-zinc-500"
                 }`}
               />
-              <span className="hidden md:inline">
+              <span className="hidden 2xl:inline">
                 {isAcademyWsConnected ? "Live Sync" : "Offline"}
               </span>
             </div>
@@ -2031,7 +2026,7 @@ export function TeacherDashboardView({
                 setCopiedFacultyCode(true);
                 setTimeout(() => setCopiedFacultyCode(false), 1800);
               }}
-              className="hidden xl:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/40 text-[10px] font-mono font-bold text-amber-700 dark:text-amber-300 cursor-pointer hover:bg-amber-500 hover:text-black transition-colors"
+              className="hidden 2xl:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-500/40 text-[10px] font-mono font-bold text-amber-700 dark:text-amber-300 cursor-pointer hover:bg-amber-500 hover:text-black transition-colors whitespace-nowrap shrink-0"
               title="Click to copy your permanent Faculty Code"
             >
               <span>{copiedFacultyCode ? "Copied!" : `FAC: ${facultyCode}`}</span>
@@ -2039,7 +2034,7 @@ export function TeacherDashboardView({
 
             <button
               onClick={() => setActiveSection("mentorship")}
-              className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-zinc-900 dark:bg-zinc-800 hover:bg-amber-500 hover:text-black text-white font-bold text-xs transition-colors cursor-pointer"
+              className="hidden xl:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-zinc-900 dark:bg-zinc-800 hover:bg-amber-500 hover:text-black text-white font-bold text-xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
               title="Open Centralized Tuition Mode"
             >
               <UserCheck className="w-3.5 h-3.5 text-amber-400" />
@@ -2048,11 +2043,11 @@ export function TeacherDashboardView({
 
             <button
               onClick={() => setShowTuitionRequestsDrawer(true)}
-              className="relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 font-bold text-xs transition-colors cursor-pointer"
+              className="relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 font-bold text-xs transition-colors cursor-pointer whitespace-nowrap shrink-0"
               title="Review Student Tuition Access Requests"
             >
               <GraduationCap className="w-3.5 h-3.5 text-amber-500" />
-              <span className="hidden md:inline">Tuition Requests</span>
+              <span className="hidden xl:inline">Requests</span>
               {tuitionRequestsList.filter((r) => r.status === "pending").length > 0 && (
                 <span className="px-1.5 py-0.5 rounded-full bg-amber-500 text-black text-[10px] font-mono font-extrabold animate-pulse">
                   {tuitionRequestsList.filter((r) => r.status === "pending").length}
@@ -2065,7 +2060,7 @@ export function TeacherDashboardView({
                 setShowLiveClassModal(true);
                 setLiveClassStarted(false);
               }}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-amber-500 hover:bg-black hover:text-white text-black font-extrabold text-xs transition-all shadow-xs cursor-pointer"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-amber-500 hover:bg-black hover:text-white text-black font-extrabold text-xs transition-all shadow-xs cursor-pointer whitespace-nowrap shrink-0"
             >
               <Radio className="w-3.5 h-3.5 animate-pulse" />
               <span>Go Live</span>
@@ -2075,7 +2070,7 @@ export function TeacherDashboardView({
 
             <button
               onClick={() => setShowProfileDrawer(true)}
-              className="w-8 h-8 rounded-full bg-amber-500 text-black font-black text-xs flex items-center justify-center uppercase cursor-pointer shadow-xs transition-colors hover:scale-105"
+              className="w-8 h-8 rounded-full bg-amber-500 text-black font-black text-xs flex items-center justify-center uppercase cursor-pointer shadow-xs transition-colors hover:scale-105 shrink-0"
               title="Faculty Profile"
             >
               {teacherProfile.fullName.charAt(0)}

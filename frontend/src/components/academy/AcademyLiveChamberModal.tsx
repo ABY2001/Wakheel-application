@@ -16,8 +16,14 @@ import {
   Minimize2,
   Crown,
   Volume2,
+  PenTool,
+  Highlighter,
+  Eraser,
+  Trash2,
+  Download,
+  Presentation,
 } from "lucide-react";
-import { useWebRtcSession, WebRtcPeerInfo } from "@/hooks/useWebRtcSession";
+import { useWebRtcSession, WebRtcPeerInfo, SmartBoardSyncEvent } from "@/hooks/useWebRtcSession";
 
 interface AcademyLiveChamberModalProps {
   isOpen: boolean;
@@ -127,6 +133,69 @@ export function AcademyLiveChamberModal({
   const localVideoRef = useRef<HTMLVideoElement>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [mediaAccessError, setMediaAccessError] = useState<string | null>(null);
+  const [showSmartBoard, setShowSmartBoard] = useState(false);
+  const [boardTool, setBoardTool] = useState<"pen" | "highlighter" | "eraser">("pen");
+  const [boardColor, setBoardColor] = useState("#F59E0B");
+  const boardCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const isDrawingBoardRef = useRef(false);
+  const lastBoardPosRef = useRef<{ x: number; y: number } | null>(null);
+
+  const drawSegmentOnBoard = (
+    x0Norm: number,
+    y0Norm: number,
+    x1Norm: number,
+    y1Norm: number,
+    color: string,
+    lineWidth: number,
+    tool: "pen" | "highlighter" | "eraser"
+  ) => {
+    const canvas = boardCanvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(x0Norm * w, y0Norm * h);
+    ctx.lineTo(x1Norm * w, y1Norm * h);
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    if (tool === "eraser") {
+      ctx.globalCompositeOperation = "destination-out";
+      ctx.lineWidth = 20;
+    } else if (tool === "highlighter") {
+      ctx.globalAlpha = 0.35;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 14;
+    } else {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = lineWidth;
+    }
+    ctx.stroke();
+    ctx.restore();
+  };
+
+  const clearBoardCanvas = () => {
+    const canvas = boardCanvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+  };
+
+  const handleIncomingSmartBoardEvent = (ev: SmartBoardSyncEvent) => {
+    if (ev.kind === "toggle") {
+      setShowSmartBoard(ev.isOpen);
+    } else if (ev.kind === "clear") {
+      clearBoardCanvas();
+    } else if (ev.kind === "stroke") {
+      setShowSmartBoard(true);
+      requestAnimationFrame(() => {
+        drawSegmentOnBoard(ev.x0, ev.y0, ev.x1, ev.y1, ev.color, ev.lineWidth, ev.tool);
+      });
+    }
+  };
 
   const {
     localStream,
@@ -141,6 +210,7 @@ export function AcademyLiveChamberModal({
     toggleMic,
     toggleCamera,
     toggleScreenShare,
+    sendSmartBoardEvent,
     leaveSession,
     connect,
   } = useWebRtcSession({
@@ -149,7 +219,63 @@ export function AcademyLiveChamberModal({
     userRole,
     isBroadcaster,
     autoConnect: false,
+    onSmartBoardEvent: handleIncomingSmartBoardEvent,
   });
+
+  const getNormalizedBoardPos = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const canvas = boardCanvasRef.current;
+    if (!canvas) return { x: 0, y: 0 };
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: Math.max(0, Math.min(1, (e.clientX - rect.left) / (rect.width || 1))),
+      y: Math.max(0, Math.min(1, (e.clientY - rect.top) / (rect.height || 1))),
+    };
+  };
+
+  const handleBoardPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    isDrawingBoardRef.current = true;
+    lastBoardPosRef.current = getNormalizedBoardPos(e);
+  };
+
+  const handleBoardPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!isDrawingBoardRef.current || !lastBoardPosRef.current) return;
+    const nextPos = getNormalizedBoardPos(e);
+    const prevPos = lastBoardPosRef.current;
+    drawSegmentOnBoard(prevPos.x, prevPos.y, nextPos.x, nextPos.y, boardColor, 3, boardTool);
+    sendSmartBoardEvent({
+      kind: "stroke",
+      x0: prevPos.x,
+      y0: prevPos.y,
+      x1: nextPos.x,
+      y1: nextPos.y,
+      color: boardColor,
+      lineWidth: 3,
+      tool: boardTool,
+    });
+    lastBoardPosRef.current = nextPos;
+  };
+
+  const handleBoardPointerUp = () => {
+    isDrawingBoardRef.current = false;
+    lastBoardPosRef.current = null;
+  };
+
+  const handleSaveBoardPng = () => {
+    const canvas = boardCanvasRef.current;
+    if (!canvas) return;
+    const exportCanvas = document.createElement("canvas");
+    exportCanvas.width = canvas.width;
+    exportCanvas.height = canvas.height;
+    const ctx = exportCanvas.getContext("2d");
+    if (!ctx) return;
+    ctx.fillStyle = "#09090b";
+    ctx.fillRect(0, 0, exportCanvas.width, exportCanvas.height);
+    ctx.drawImage(canvas, 0, 0);
+    const a = document.createElement("a");
+    a.href = exportCanvas.toDataURL("image/png");
+    a.download = `${roomTitle.replace(/[^a-zA-Z0-9_-]/g, "_")}_SmartBoard.png`;
+    a.click();
+  };
 
   // When modal opens, connect WebSocket and initialize local audio/video
   useEffect(() => {
@@ -272,8 +398,110 @@ export function AcademyLiveChamberModal({
           </div>
         )}
 
+        {/* Video + Live Smart Board Split Workspace */}
+        <div className="flex-1 overflow-hidden bg-black flex flex-col lg:flex-row">
+          {showSmartBoard && (
+            <div className="flex-1 flex flex-col border-b lg:border-b-0 lg:border-r border-zinc-800 bg-zinc-950 min-h-[300px]">
+              {/* Live Smart Board Toolbar */}
+              <div className="px-4 py-2.5 bg-zinc-900 border-b border-zinc-800 flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[10px] font-mono font-black uppercase px-2 py-0.5 rounded-full bg-amber-500 text-black mr-1">
+                    Live Smart Board
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setBoardTool("pen")}
+                    className={`p-2 rounded-lg text-xs font-bold cursor-pointer flex items-center gap-1 ${
+                      boardTool === "pen" ? "bg-amber-500 text-black" : "bg-zinc-800 text-zinc-300 hover:bg-zinc-700"
+                    }`}
+                    title="Pen"
+                  >
+                    <PenTool className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Pen</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBoardTool("highlighter")}
+                    className={`p-2 rounded-lg text-xs font-bold cursor-pointer flex items-center gap-1 ${
+                      boardTool === "highlighter" ? "bg-amber-500 text-black" : "bg-zinc-800 text-zinc-300 hover:bg-zinc-700"
+                    }`}
+                    title="Highlighter"
+                  >
+                    <Highlighter className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Highlight</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBoardTool("eraser")}
+                    className={`p-2 rounded-lg text-xs font-bold cursor-pointer flex items-center gap-1 ${
+                      boardTool === "eraser" ? "bg-amber-500 text-black" : "bg-zinc-800 text-zinc-300 hover:bg-zinc-700"
+                    }`}
+                    title="Eraser"
+                  >
+                    <Eraser className="w-3.5 h-3.5" />
+                  </button>
+                  <div className="flex items-center gap-1 ml-2">
+                    {["#F59E0B", "#FFFFFF", "#38BDF8", "#34D399", "#F43F5E"].map((c) => (
+                      <button
+                        key={c}
+                        type="button"
+                        onClick={() => {
+                          setBoardColor(c);
+                          if (boardTool === "eraser") setBoardTool("pen");
+                        }}
+                        className={`w-5 h-5 rounded-full border-2 cursor-pointer ${
+                          boardColor === c && boardTool !== "eraser" ? "border-white scale-110" : "border-zinc-700"
+                        }`}
+                        style={{ backgroundColor: c }}
+                        title={`Color ${c}`}
+                      />
+                    ))}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      clearBoardCanvas();
+                      sendSmartBoardEvent({ kind: "clear" });
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-rose-600 text-zinc-200 hover:text-white text-xs font-bold cursor-pointer flex items-center gap-1"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    <span>Clear</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSaveBoardPng}
+                    className="px-2.5 py-1.5 rounded-lg bg-zinc-800 hover:bg-amber-500 text-zinc-200 hover:text-black text-xs font-bold cursor-pointer flex items-center gap-1"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Save PNG</span>
+                  </button>
+                </div>
+              </div>
+              {/* Canvas */}
+              <div className="flex-1 relative bg-[radial-gradient(#27272a_1px,transparent_1px)] [background-size:20px_20px] overflow-hidden">
+                <canvas
+                  ref={boardCanvasRef}
+                  width={1200}
+                  height={720}
+                  onPointerDown={handleBoardPointerDown}
+                  onPointerMove={handleBoardPointerMove}
+                  onPointerUp={handleBoardPointerUp}
+                  onPointerLeave={handleBoardPointerUp}
+                  className="w-full h-full touch-none cursor-crosshair"
+                />
+              </div>
+            </div>
+          )}
+
         {/* Video Canvas Grid */}
-        <div className="flex-1 p-4 overflow-y-auto bg-black grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 auto-rows-fr">
+        <div className={`p-4 overflow-y-auto bg-black grid gap-4 auto-rows-fr ${
+          showSmartBoard
+            ? "w-full lg:w-72 shrink-0 grid-cols-2 lg:grid-cols-1 max-h-48 lg:max-h-none"
+            : "flex-1 grid-cols-1 md:grid-cols-2 lg:grid-cols-3"
+        }`}>
           {/* 1. Self Video Tile (Local User) */}
           <div className="relative rounded-2xl bg-zinc-900 border-2 border-amber-500/40 overflow-hidden flex flex-col items-center justify-center min-h-[220px] shadow-lg">
             <video
@@ -357,6 +585,7 @@ export function AcademyLiveChamberModal({
             </div>
           )}
         </div>
+        </div>
 
         {/* Bottom Control Bar */}
         <div className="h-20 px-6 border-t border-zinc-800 bg-zinc-900 flex items-center justify-between shrink-0">
@@ -423,6 +652,26 @@ export function AcademyLiveChamberModal({
               <Monitor className="w-5 h-5" />
               <span className="hidden md:inline font-bold">
                 {isScreenSharing ? "Sharing" : "Share"}
+              </span>
+            </button>
+
+            {/* Live Smart Board Toggle */}
+            <button
+              onClick={() => {
+                const next = !showSmartBoard;
+                setShowSmartBoard(next);
+                sendSmartBoardEvent({ kind: "toggle", isOpen: next });
+              }}
+              className={`p-3.5 rounded-2xl font-bold transition-all cursor-pointer flex items-center gap-2 text-xs shadow-md ${
+                showSmartBoard
+                  ? "bg-amber-500 text-black hover:bg-amber-400"
+                  : "bg-zinc-800 hover:bg-zinc-700 text-white border border-zinc-700"
+              }`}
+              title={showSmartBoard ? "Hide Smart Board" : "Open Live Smart Board"}
+            >
+              <Presentation className="w-5 h-5" />
+              <span className="hidden md:inline font-bold">
+                {showSmartBoard ? "Board On" : "Smart Board"}
               </span>
             </button>
 

@@ -2579,35 +2579,20 @@ export function TeacherDashboardView({
                           <p className="text-xs text-zinc-500">{batch.schedule}</p>
                           <div className="flex items-center justify-between text-xs font-mono font-semibold text-zinc-700 dark:text-zinc-300">
                             <span>{batch.seatsLeft || "Active Cohort"}</span>
-                            <span className="text-amber-600 dark:text-amber-400 font-black">
-                              {batch.price === 0 ? "Free Entry" : `₹${batch.price}`}
+                            <span className="text-emerald-600 dark:text-emerald-400 font-bold">
+                              Free Live Meet
                             </span>
                           </div>
                         </div>
-                        <div className="flex items-center gap-2">
-                          <button
-                            onClick={() => {
-                              setSelectedBatchForClass(batch.title);
-                              setShowLiveClassModal(true);
-                            }}
-                            className="flex-1 py-2 rounded-xl bg-amber-500 hover:bg-black hover:text-white text-black font-extrabold text-xs transition-all cursor-pointer shadow-xs"
-                          >
-                            Enter Classroom
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setEditingBatchFee({
-                                batch,
-                                price: String(batch.price ?? 0),
-                                originalPrice: String(batch.originalPrice ?? batch.price ?? 0),
-                              })
-                            }
-                            className="px-3 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 hover:border-amber-500 text-xs font-bold cursor-pointer shrink-0"
-                          >
-                            Adjust Fee
-                          </button>
-                        </div>
+                        <button
+                          onClick={() => {
+                            setSelectedBatchForClass(batch.title);
+                            setShowLiveClassModal(true);
+                          }}
+                          className="w-full py-2 rounded-xl bg-amber-500 hover:bg-black hover:text-white text-black font-extrabold text-xs transition-all cursor-pointer shadow-xs"
+                        >
+                          Enter Classroom
+                        </button>
                       </div>
                     ))}
                   </div>
@@ -4567,23 +4552,10 @@ export function TeacherDashboardView({
                         </span>
                         <h4 className="text-base font-bold">{b.title}</h4>
                         <p className="text-xs text-zinc-500 font-mono">{b.schedule}</p>
-                        <div className="text-xs font-mono font-bold text-amber-600 dark:text-amber-400">
-                          Entry Fee: {b.price === 0 ? "Free Entry" : `₹${b.price}`}
-                        </div>
                         <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between gap-2 text-xs">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setEditingBatchFee({
-                                batch: b,
-                                price: String(b.price ?? 0),
-                                originalPrice: String(b.originalPrice ?? b.price ?? 0),
-                              })
-                            }
-                            className="text-zinc-600 dark:text-zinc-300 hover:text-amber-500 font-bold cursor-pointer"
-                          >
-                            Adjust Fee
-                          </button>
+                          <span className="text-emerald-600 dark:text-emerald-400 font-mono font-bold">
+                            Free Live Meet
+                          </span>
                           <button
                             onClick={() => {
                               setSelectedBatchForClass(b.title);

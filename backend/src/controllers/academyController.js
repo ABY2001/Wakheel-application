@@ -1930,8 +1930,8 @@ export const createLiveBatch = async (req, res) => {
       startDate: data.startDate || "Starts Soon",
       schedule: data.schedule || "Mon - Fri • 6:30 PM - 8:30 PM",
       seatsLeft: data.seatsLeft || "Limited Seats",
-      price: Number(data.price) || 2999,
-      originalPrice: Number(data.originalPrice) || 5999,
+      price: data.price !== undefined && data.price !== "" ? Number(data.price) : 2999,
+      originalPrice: data.originalPrice !== undefined && data.originalPrice !== "" ? Number(data.originalPrice) : 5999,
       discount: data.discount || "50% OFF",
       features: Array.isArray(data.features) ? data.features : ["Live Interactive Chamber Classes"],
     };
@@ -1941,6 +1941,45 @@ export const createLiveBatch = async (req, res) => {
     res.status(201).json({ success: true, batch: newBatch });
   } catch (error) {
     console.error("createLiveBatch error:", error);
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
+export const updateLiveBatch = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const idx = inMemoryBatches.findIndex((b) => b.id === id);
+    if (idx === -1) {
+      return res.status(404).json({ success: false, message: "Batch not found" });
+    }
+    const existing = inMemoryBatches[idx];
+    const nextPrice =
+      req.body.price !== undefined && req.body.price !== "" ? Math.max(0, Number(req.body.price)) : existing.price;
+    const nextOriginalPrice =
+      req.body.originalPrice !== undefined && req.body.originalPrice !== ""
+        ? Math.max(nextPrice, Number(req.body.originalPrice))
+        : Math.max(nextPrice, existing.originalPrice || nextPrice);
+    const computedDiscount =
+      nextPrice === 0
+        ? "FREE ENTRY"
+        : nextOriginalPrice > nextPrice
+        ? `${Math.round(((nextOriginalPrice - nextPrice) / nextOriginalPrice) * 100)}% OFF`
+        : "STANDARD FEE";
+
+    const updatedBatch = {
+      ...existing,
+      ...req.body,
+      id: existing.id,
+      price: nextPrice,
+      originalPrice: nextOriginalPrice,
+      discount: req.body.discount || computedDiscount,
+    };
+    inMemoryBatches[idx] = updatedBatch;
+    writeDiskJson("dev_academy_batches.json", inMemoryBatches);
+    broadcastAcademyEvent("ACADEMY_BATCH_UPDATED", updatedBatch);
+    res.json({ success: true, batch: updatedBatch });
+  } catch (error) {
+    console.error("updateLiveBatch error:", error);
     res.status(500).json({ success: false, message: error.message });
   }
 };

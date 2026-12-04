@@ -29,6 +29,7 @@ import academyApi, {
   AcademyAdminOverview,
   AcademyAdminUser,
   LawCourse,
+  LiveBatch,
   MockTestPack,
   TuitionAccessRequest,
 } from "@/lib/academyApi";
@@ -40,6 +41,7 @@ type AdminSection =
   | "teachers"
   | "students"
   | "tuition"
+  | "batches"
   | "courses"
   | "content";
 
@@ -54,6 +56,9 @@ export function AdminDashboardView() {
   const [usersList, setUsersList] = useState<AcademyAdminUser[]>([]);
   const [tuitionRequests, setTuitionRequests] = useState<TuitionAccessRequest[]>([]);
   const [coursesList, setCoursesList] = useState<LawCourse[]>([]);
+  const [batchesList, setBatchesList] = useState<LiveBatch[]>([]);
+  const [batchFeeEdits, setBatchFeeEdits] = useState<Record<string, { price: string; originalPrice: string }>>({});
+  const [savingBatchId, setSavingBatchId] = useState<string | null>(null);
   const [booksList, setBooksList] = useState<LawBook[]>([]);
   const [mockPacks, setMockPacks] = useState<MockTestPack[]>([]);
 
@@ -89,13 +94,14 @@ export function AdminDashboardView() {
   const loadAllAdminData = async () => {
     setIsLoading(true);
     try {
-      const [ovRes, usrRes, tuitRes, crsRes, bkRes, mkRes] = await Promise.all([
+      const [ovRes, usrRes, tuitRes, crsRes, bkRes, mkRes, bchRes] = await Promise.all([
         academyApi.getAdminOverview(),
         academyApi.getAdminUsers(),
         academyApi.getTuitionRequests(),
         academyApi.getCourses(),
         academyApi.getBooks(),
         academyApi.getMockTestPacks(),
+        academyApi.getLiveBatches(),
       ]);
 
       if (ovRes.success && ovRes.overview) setOverview(ovRes.overview);
@@ -104,6 +110,14 @@ export function AdminDashboardView() {
       if (crsRes.success) setCoursesList(crsRes.courses);
       if (bkRes.success) setBooksList(bkRes.books);
       if (mkRes.success) setMockPacks(mkRes.packs);
+      if (bchRes.success && Array.isArray(bchRes.batches)) {
+        setBatchesList(bchRes.batches);
+        const map: Record<string, { price: string; originalPrice: string }> = {};
+        bchRes.batches.forEach((b) => {
+          map[b.id] = { price: String(b.price ?? 0), originalPrice: String(b.originalPrice ?? b.price ?? 0) };
+        });
+        setBatchFeeEdits(map);
+      }
     } catch (e) {
       console.warn("Admin load error:", e);
     } finally {
@@ -259,6 +273,7 @@ export function AdminDashboardView() {
       icon: Award,
       count: tuitionRequests.filter((r) => r.status === "pending").length,
     },
+    { id: "batches", label: "Batches & Entry Fees", icon: Award, count: batchesList.length },
     { id: "courses", label: "Courses & Syllabi", icon: Layers, count: coursesList.length },
     { id: "content", label: "Books & CBT Mocks", icon: BookOpen, count: booksList.length + mockPacks.length },
   ];
@@ -670,6 +685,100 @@ export function AdminDashboardView() {
                         </div>
                       </div>
                     ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* SECTION 5B: BATCHES & ENTRY FEE CONTROL */}
+          {activeSection === "batches" && (
+            <div className="space-y-4 animate-in fade-in duration-150">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h2 className="text-xl font-black tracking-tight">Live Batches &amp; Entry Fee Control ({batchesList.length})</h2>
+                  <p className="text-xs text-zinc-500">Adjust entry fees for any live cohort batch. Set 0 for Free Entry.</p>
+                </div>
+              </div>
+              {batchesList.length === 0 ? (
+                <div className="p-10 rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-center text-xs text-zinc-500">
+                  No live batches created yet.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {batchesList.map((batch) => {
+                    const draft = batchFeeEdits[batch.id] || {
+                      price: String(batch.price ?? 0),
+                      originalPrice: String(batch.originalPrice ?? batch.price ?? 0),
+                    };
+                    return (
+                      <div key={batch.id} className="p-5 rounded-3xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 space-y-3 flex flex-col justify-between">
+                        <div className="space-y-1.5">
+                          <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-400 text-[10px] font-mono font-bold uppercase">
+                            {batch.exam}
+                          </span>
+                          <h3 className="text-sm font-black">{batch.title}</h3>
+                          <p className="text-xs text-zinc-500">Faculty: {batch.faculty} • {batch.schedule}</p>
+                        </div>
+                        <div className="space-y-2 pt-2 border-t border-zinc-100 dark:border-zinc-800">
+                          <div className="grid grid-cols-2 gap-2">
+                            <div>
+                              <label className="text-[10px] font-mono text-zinc-500 uppercase block mb-1">Entry Fee (₹)</label>
+                              <input
+                                type="number"
+                                min={0}
+                                value={draft.price}
+                                onChange={(e) =>
+                                  setBatchFeeEdits((prev) => ({
+                                    ...prev,
+                                    [batch.id]: { ...draft, price: e.target.value },
+                                  }))
+                                }
+                                className="w-full p-2 rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs font-mono font-bold"
+                              />
+                            </div>
+                            <div>
+                              <label className="text-[10px] font-mono text-zinc-500 uppercase block mb-1">Original MRP (₹)</label>
+                              <input
+                                type="number"
+                                min={0}
+                                value={draft.originalPrice}
+                                onChange={(e) =>
+                                  setBatchFeeEdits((prev) => ({
+                                    ...prev,
+                                    [batch.id]: { ...draft, originalPrice: e.target.value },
+                                  }))
+                                }
+                                className="w-full p-2 rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs font-mono"
+                              />
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={savingBatchId === batch.id}
+                            onClick={async () => {
+                              setSavingBatchId(batch.id);
+                              try {
+                                const nextPrice = Math.max(0, Number(draft.price) || 0);
+                                const nextOrig = Math.max(nextPrice, Number(draft.originalPrice) || nextPrice);
+                                const res = await academyApi.updateLiveBatch(batch.id, {
+                                  price: nextPrice,
+                                  originalPrice: nextOrig,
+                                });
+                                if (res.success && res.batch) {
+                                  setBatchesList((prev) => prev.map((b) => (b.id === batch.id ? res.batch! : b)));
+                                }
+                              } finally {
+                                setSavingBatchId(null);
+                              }
+                            }}
+                            className="w-full py-2 rounded-xl bg-amber-500 hover:bg-black hover:text-white text-black font-extrabold text-xs transition-all cursor-pointer"
+                          >
+                            {savingBatchId === batch.id ? "Saving..." : "Update Entry Fee"}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               )}
             </div>

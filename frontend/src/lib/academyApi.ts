@@ -220,6 +220,9 @@ const getAuthToken = (): string => {
   if (window.location.pathname.startsWith("/teacher")) {
     return "dev_teacher";
   }
+  if (window.location.pathname.startsWith("/academy/admin")) {
+    return "dev_admin";
+  }
   return "";
 };
 
@@ -1653,6 +1656,33 @@ export const academyApi = {
       return await res.json();
     } catch (e) {
       console.warn("academyApi.createLiveBatch offline/fallback:", e);
+      return { success: false };
+    }
+  },
+
+  async updateLiveBatch(id: string, data: Partial<LiveBatch>): Promise<{ success: boolean; batch?: LiveBatch }> {
+    try {
+      const res = await fetch(`${API_BASE_URL}/academy/batches/${id}`, {
+        method: "PUT",
+        headers: {
+          Authorization: `Bearer ${getAuthToken()}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(data),
+      });
+      if (!res.ok) throw new Error(`HTTP error ${res.status}`);
+      const json = await res.json();
+      if (json.success && json.batch && typeof window !== "undefined") {
+        try {
+          const s = localStorage.getItem("wakheel_academy_batches");
+          const list: LiveBatch[] = s ? JSON.parse(s) : [];
+          const updated = list.map((b) => (b.id === id ? json.batch : b));
+          localStorage.setItem("wakheel_academy_batches", JSON.stringify(updated));
+        } catch {}
+      }
+      return json;
+    } catch (e) {
+      console.warn("academyApi.updateLiveBatch offline/fallback:", e);
       return { success: false };
     }
   },

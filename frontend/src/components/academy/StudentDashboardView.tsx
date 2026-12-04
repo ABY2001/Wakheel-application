@@ -929,6 +929,12 @@ export function StudentDashboardView({
         setTuitionStatus("approved");
       } else if (event.type === "ACADEMY_TUITION_REJECTED") {
         setTuitionStatus("rejected");
+      } else if (event.type === "ACADEMY_BATCH_CREATED" || event.type === "ACADEMY_BATCH_UPDATED") {
+        academyApi.getLiveBatches().then((res) => {
+          if (res.success && Array.isArray(res.batches)) {
+            setLiveBatchesList(res.batches);
+          }
+        });
       }
     },
   });
@@ -956,6 +962,24 @@ export function StudentDashboardView({
   const [couponApplied, setCouponApplied] = useState(true);
   const [isCheckingOut, setIsCheckingOut] = useState(false);
   const [purchaseSuccess, setPurchaseSuccess] = useState(false);
+
+  const enrollInBatchAndOpenChamber = (batch: LiveBatch) => {
+    const key = batch.id || batch.title;
+    setEnrolledBatchIds((prev) => {
+      const next = prev.includes(key) ? prev : [...prev, key];
+      try {
+        localStorage.setItem("wakheel_enrolled_batches_v1", JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+    setLiveChamberModal({
+      isOpen: true,
+      roomId: `batch_${batch.title.toLowerCase().replace(/[^a-z0-9]/g, "_")}`,
+      roomTitle: batch.title,
+      topic: batch.schedule || "Live Interactive Chamber Class",
+      mentorName: batch.faculty || "Wakheel Faculty",
+    });
+  };
 
   // 1-on-1 Tutor Booking Modal State
   const [selectedTutor, setSelectedTutor] = useState<any | null>(null);
@@ -3032,7 +3056,10 @@ export function StudentDashboardView({
       type: "Live Batch",
       isToday: true,
       targetSection: "batches" as StudentNavSection,
-      status: b.badge || "Active Batch",
+      status: enrolledBatchIds.includes(b.id) || enrolledBatchIds.includes(b.title)
+        ? "Enrolled ✓ • Live Class Ready"
+        : "Free Live Meet",
+      batchRef: b as LiveBatch | undefined,
     })),
     ...dynamicMockPacks.map((m) => ({
       id: `exam_${m.id}`,
@@ -5294,54 +5321,34 @@ export function StudentDashboardView({
                     </div>
                   </div>
 
-                  {/* Batch Enrollment Action */}
+                  {/* Batch Live Meet Action (Free Built-in Google Meet Style) */}
                   <div className="shrink-0 lg:text-right border-t lg:border-t-0 lg:border-l border-zinc-100 dark:border-zinc-800 pt-4 lg:pt-0 lg:pl-6 space-y-3">
                     <div>
-                      <div className="text-xs text-zinc-400 line-through">₹{batch.originalPrice}</div>
-                      <div className="text-2xl font-black text-black dark:text-white font-mono">
-                        ₹{batch.price}
+                      <div className="text-lg font-black text-emerald-600 dark:text-emerald-400 font-mono">
+                        Free Live Meet
                       </div>
-                      <span className="text-[11px] font-bold text-amber-600 dark:text-amber-400">
-                        {batch.discount} • Instant Enrollment
+                      <span className="text-[11px] font-bold text-zinc-500 dark:text-zinc-400">
+                        {enrolledBatchIds.includes(batch.id) || enrolledBatchIds.includes(batch.title)
+                          ? "All Live Classes Unlocked ✓"
+                          : "Direct Chamber Access • No Fee"}
                       </span>
                     </div>
 
-                    {enrolledBatchIds.includes(batch.id) || enrolledBatchIds.includes(batch.title) ? (
-                      <button
-                        onClick={() =>
-                          setLiveChamberModal({
-                            isOpen: true,
-                            roomId: `batch_${batch.title.toLowerCase().replace(/[^a-z0-9]/g, "_")}`,
-                            roomTitle: batch.title,
-                            topic: batch.schedule || "Live Interactive Chamber Class",
-                            mentorName: batch.faculty || "Wakheel Faculty",
-                          })
-                        }
-                        className="w-full lg:w-auto px-6 py-2.5 rounded-xl bg-emerald-500 hover:bg-black hover:text-white text-black font-extrabold text-xs uppercase tracking-wider transition-all cursor-pointer shadow-xs flex items-center justify-center gap-2"
-                      >
-                        <Video className="w-3.5 h-3.5" />
-                        <span>Enter Live Classroom</span>
-                      </button>
-                    ) : (
-                      <button
-                        onClick={() =>
-                          handleOpenPurchase({
-                            type: "batch",
-                            itemId: batch.id,
-                            mentorName: batch.faculty,
-                            title: batch.title,
-                            price: batch.price,
-                            originalPrice: batch.originalPrice,
-                            features: batch.features,
-                            extraNote: batch.schedule,
-                          })
-                        }
-                        className="w-full lg:w-auto px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-black hover:text-white text-black font-extrabold text-xs uppercase tracking-wider transition-all cursor-pointer shadow-xs flex items-center justify-center gap-2"
-                      >
-                        <span>Join Batch Now</span>
-                        <ArrowRight className="w-3.5 h-3.5" />
-                      </button>
-                    )}
+                    <button
+                      onClick={() => enrollInBatchAndOpenChamber(batch)}
+                      className={`w-full lg:w-auto px-6 py-2.5 rounded-xl font-extrabold text-xs uppercase tracking-wider transition-all cursor-pointer shadow-xs flex items-center justify-center gap-2 ${
+                        enrolledBatchIds.includes(batch.id) || enrolledBatchIds.includes(batch.title)
+                          ? "bg-emerald-500 hover:bg-black hover:text-white text-black"
+                          : "bg-amber-500 hover:bg-black hover:text-white text-black"
+                      }`}
+                    >
+                      <Video className="w-3.5 h-3.5" />
+                      <span>
+                        {enrolledBatchIds.includes(batch.id) || enrolledBatchIds.includes(batch.title)
+                          ? "Enter Live Classroom"
+                          : "Join Live Class"}
+                      </span>
+                    </button>
                   </div>
                 </div>
               ))
@@ -6044,15 +6051,33 @@ export function StudentDashboardView({
                         {slot.status}
                       </span>
                       <button
-                        onClick={() => handleNavClick(slot.targetSection)}
+                        onClick={() => {
+                          const b = (slot as any).batchRef as LiveBatch | undefined;
+                          if (b) {
+                            enrollInBatchAndOpenChamber(b);
+                            return;
+                          }
+                          handleNavClick(slot.targetSection);
+                        }}
                         className={`px-4 py-2 rounded-xl text-xs font-extrabold transition-all cursor-pointer flex items-center gap-1.5 ${
-                          slot.isToday
+                          (slot as any).batchRef &&
+                          (enrolledBatchIds.includes((slot as any).batchRef.id) ||
+                            enrolledBatchIds.includes((slot as any).batchRef.title))
+                            ? "bg-emerald-500 hover:bg-black hover:text-white text-black shadow-xs"
+                            : slot.isToday
                             ? "bg-amber-500 hover:bg-black hover:text-white text-black shadow-xs"
                             : "bg-black hover:bg-amber-500 hover:text-black dark:bg-white dark:text-black dark:hover:bg-amber-500 text-white"
                         }`}
                       >
                         <Video className="w-3.5 h-3.5" />
-                        <span>Open</span>
+                        <span>
+                          {(slot as any).batchRef
+                            ? enrolledBatchIds.includes((slot as any).batchRef.id) ||
+                              enrolledBatchIds.includes((slot as any).batchRef.title)
+                              ? "Enter Live Class"
+                              : "Join Live Class"
+                            : "Open"}
+                        </span>
                       </button>
                     </div>
                   </div>
@@ -7786,30 +7811,19 @@ export function StudentDashboardView({
                         </div>
                         <div className="flex items-center justify-between text-xs text-zinc-500 font-mono">
                           <span className="truncate">{batch.schedule}</span>
-                          <span className="font-bold text-zinc-900 dark:text-white shrink-0">₹{batch.price}</span>
+                          <span className="font-bold text-emerald-600 dark:text-emerald-400 shrink-0">Free Live Meet</span>
                         </div>
                       </div>
                       <div className="pt-3 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between gap-2">
                         <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
                           <ShieldCheck className="w-3.5 h-3.5" />
-                          <span>Open Registration</span>
+                          <span>Open Live Access</span>
                         </span>
                         <button
-                          onClick={() =>
-                            handleOpenPurchase({
-                              type: "batch",
-                              title: batch.title,
-                              price: batch.price,
-                              originalPrice: batch.originalPrice,
-                              extraNote: batch.schedule,
-                              features: [batch.exam, batch.faculty, "Live WebRTC SmartBoard"],
-                              itemId: batch.id,
-                              mentorName: batch.faculty,
-                            })
-                          }
-                          className="px-3.5 py-2 rounded-xl bg-blue-500/15 hover:bg-blue-600 text-blue-700 dark:text-blue-300 hover:text-white font-extrabold text-xs transition-all cursor-pointer"
+                          onClick={() => enrollInBatchAndOpenChamber(batch)}
+                          className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-black hover:text-white text-black font-extrabold text-xs transition-all cursor-pointer"
                         >
-                          Request to Join Batch →
+                          Join Live Class →
                         </button>
                       </div>
                     </div>

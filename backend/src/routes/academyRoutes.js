@@ -45,6 +45,7 @@ import {
   deleteMockTestPack,
   getLiveBatches,
   createLiveBatch,
+  updateLiveBatch,
   deleteLiveBatch,
   getQuestions,
   createQuestion,
@@ -133,7 +134,7 @@ router.route("/admin/users/:id/status").put(protect, requireAdmin, updateAdminUs
 router.route("/admin/users/:id").delete(protect, requireAdmin, deleteAdminUser);
 
 // 12. Live Cohort Batches (/api/academy/batches)
-router.route("/batches").get(protect, getLiveBatches).post(protect, createLiveBatch);
-router.route("/batches/:id").delete(protect, deleteLiveBatch);
+router.route("/batches").get(protect, getLiveBatches).post(protect, requireTeacherOrAdmin, createLiveBatch);
+router.route("/batches/:id").put(protect, requireTeacherOrAdmin, updateLiveBatch).delete(protect, requireTeacherOrAdmin, deleteLiveBatch);
 
 export default router;

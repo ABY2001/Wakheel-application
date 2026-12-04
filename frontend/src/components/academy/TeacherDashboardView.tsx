@@ -214,7 +214,29 @@ export function TeacherDashboardView({
   const [newBatchTitle, setNewBatchTitle] = useState("");
   const [newBatchExam, setNewBatchExam] = useState("CLAT 2027 (NLUs)");
   const [newBatchSchedule, setNewBatchSchedule] = useState("Mon - Fri • 6:30 PM - 8:30 PM");
-  const [newBatchPrice, setNewBatchPrice] = useState("2999");
+  const [newBatchPrice, setNewBatchPrice] = useState("0");
+  const [editingBatchFee, setEditingBatchFee] = useState<{ batch: LiveBatch; price: string; originalPrice: string } | null>(null);
+  const [isSavingBatchFee, setIsSavingBatchFee] = useState(false);
+
+  const handleSaveBatchFee = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingBatchFee || isSavingBatchFee) return;
+    setIsSavingBatchFee(true);
+    try {
+      const nextPrice = Math.max(0, Number(editingBatchFee.price) || 0);
+      const nextOrig = Math.max(nextPrice, Number(editingBatchFee.originalPrice) || nextPrice);
+      const res = await academyApi.updateLiveBatch(editingBatchFee.batch.id, {
+        price: nextPrice,
+        originalPrice: nextOrig,
+      });
+      if (res.success && res.batch) {
+        setTeacherBatches((prev) => prev.map((b) => (b.id === res.batch!.id ? res.batch! : b)));
+        setEditingBatchFee(null);
+      }
+    } finally {
+      setIsSavingBatchFee(false);
+    }
+  };
 
   // SmartBoard Shortcut Modal / Room Join Code
   const [joinRoomInput, setJoinRoomInput] = useState("");
@@ -1138,47 +1160,63 @@ export function TeacherDashboardView({
   }, []);
 
   const handleUploadCourseVideo = async (
-    file: File | null,
+    filesInput: FileList | File[] | null,
     targetCourseId?: string
   ) => {
-    if (!file) return;
+    const files = filesInput ? Array.from(filesInput) : [];
+    if (files.length === 0) return;
     setCourseMediaError("");
     setIsUploadingCourseMedia(true);
     try {
-      const res = await academyApi.uploadFile(file, file.name, "videos");
-      if (!res.success || !res.file) {
-        setCourseMediaError(res.message || "Video upload failed.");
-        setIsUploadingCourseMedia(false);
-        return;
-      }
-      const item: CourseVideoItem = {
-        id: `c_vid_${Date.now()}`,
-        title: newCourseVideoTitle.trim() || file.name.replace(/\.[^/.]+$/, "").replace(/[_-]+/g, " "),
-        url: res.file.fileUrl,
-        fileName: file.name,
-        duration: newCourseDuration || "Lecture",
-        sizeFormatted: res.file.sizeFormatted,
-        uploadedAt: new Date().toLocaleDateString("en-IN", { month: "short", day: "numeric" }),
-      };
-
-      if (targetCourseId && selectedCourseForManage) {
-        const nextVideos = [...(selectedCourseForManage.videos || []), item];
-        const nextSyllabus = [
-          ...(selectedCourseForManage.syllabus || []),
-          { unit: item.title, duration: item.duration || "Lecture", completed: false },
-        ];
-        const updRes = await academyApi.updateCourse(targetCourseId, {
-          videos: nextVideos,
-          syllabus: nextSyllabus,
-          totalUnits: nextSyllabus.length,
-          unitsCount: `${nextSyllabus.length} Sections`,
-        });
-        if (updRes.success && updRes.course) {
-          setCoursesList((prev) => prev.map((c) => (c.id === targetCourseId ? updRes.course! : c)));
-          setSelectedCourseForManage(updRes.course);
+      const uploadedItems: CourseVideoItem[] = [];
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        const res = await academyApi.uploadFile(file, file.name, "videos");
+        if (!res.success || !res.file) {
+          setCourseMediaError(res.message || `Video upload failed for ${file.name}.`);
+          continue;
         }
-      } else {
-        setNewCourseVideos((prev) => [...prev, item]);
+        const fallbackTitle = file.name.replace(/\.[^/.]+$/, "").replace(/[_-]+/g, " ");
+        uploadedItems.push({
+          id: `c_vid_${Date.now()}_${i}`,
+          title:
+            files.length === 1 && newCourseVideoTitle.trim()
+              ? newCourseVideoTitle.trim()
+              : newCourseVideoTitle.trim()
+              ? `${newCourseVideoTitle.trim()} (${i + 1})`
+              : fallbackTitle,
+          url: res.file.fileUrl,
+          fileName: file.name,
+          duration: newCourseDuration || "Lecture",
+          sizeFormatted: res.file.sizeFormatted,
+          uploadedAt: new Date().toLocaleDateString("en-IN", { month: "short", day: "numeric" }),
+        });
+      }
+
+      if (uploadedItems.length > 0) {
+        if (targetCourseId && selectedCourseForManage) {
+          const nextVideos = [...(selectedCourseForManage.videos || []), ...uploadedItems];
+          const nextSyllabus = [
+            ...(selectedCourseForManage.syllabus || []),
+            ...uploadedItems.map((item) => ({
+              unit: item.title,
+              duration: item.duration || "Lecture",
+              completed: false,
+            })),
+          ];
+          const updRes = await academyApi.updateCourse(targetCourseId, {
+            videos: nextVideos,
+            syllabus: nextSyllabus,
+            totalUnits: nextSyllabus.length,
+            unitsCount: `${nextSyllabus.length} Sections`,
+          });
+          if (updRes.success && updRes.course) {
+            setCoursesList((prev) => prev.map((c) => (c.id === targetCourseId ? updRes.course! : c)));
+            setSelectedCourseForManage(updRes.course);
+          }
+        } else {
+          setNewCourseVideos((prev) => [...prev, ...uploadedItems]);
+        }
       }
       setNewCourseVideoTitle("");
       if (courseVideoInputRef.current) courseVideoInputRef.current.value = "";
@@ -1191,55 +1229,67 @@ export function TeacherDashboardView({
   };
 
   const handleUploadCourseNote = async (
-    file: File | null,
+    filesInput: FileList | File[] | null,
     targetCourseId?: string
   ) => {
-    if (!file && !newCourseNoteText.trim()) return;
+    const files = filesInput ? Array.from(filesInput) : [];
+    if (files.length === 0 && !newCourseNoteText.trim()) return;
     setCourseMediaError("");
     setIsUploadingCourseMedia(true);
     try {
-      let fileUrl = "";
-      let sizeFormatted = "";
-      let textContent = newCourseNoteText.trim();
+      const uploadedItems: CourseNoteItem[] = [];
 
-      if (file) {
-        const ext = file.name.split(".").pop()?.toLowerCase() || "";
-        if ((ext === "txt" || ext === "md") && !textContent) {
-          try {
-            textContent = (await file.text()).slice(0, 20000);
-          } catch {}
+      if (files.length > 0) {
+        for (let i = 0; i < files.length; i++) {
+          const file = files[i];
+          const ext = file.name.split(".").pop()?.toLowerCase() || "";
+          let textContent = i === 0 ? newCourseNoteText.trim() : "";
+          if ((ext === "txt" || ext === "md") && !textContent) {
+            try {
+              textContent = (await file.text()).slice(0, 20000);
+            } catch {}
+          }
+          const res = await academyApi.uploadFile(file, file.name, "documents");
+          if (!res.success || !res.file) {
+            setCourseMediaError(res.message || `Notes upload failed for ${file.name}.`);
+            continue;
+          }
+          const fallbackTitle = file.name.replace(/\.[^/.]+$/, "").replace(/[_-]+/g, " ");
+          uploadedItems.push({
+            id: `c_note_${Date.now()}_${i}`,
+            title:
+              files.length === 1 && newCourseNoteTitle.trim()
+                ? newCourseNoteTitle.trim()
+                : newCourseNoteTitle.trim()
+                ? `${newCourseNoteTitle.trim()} (${i + 1})`
+                : fallbackTitle,
+            url: res.file.fileUrl,
+            fileName: file.name,
+            content: textContent || undefined,
+            sizeFormatted: res.file.sizeFormatted,
+            uploadedAt: new Date().toLocaleDateString("en-IN", { month: "short", day: "numeric" }),
+          });
         }
-        const res = await academyApi.uploadFile(file, file.name, "documents");
-        if (!res.success || !res.file) {
-          setCourseMediaError(res.message || "Notes upload failed.");
-          setIsUploadingCourseMedia(false);
-          return;
-        }
-        fileUrl = res.file.fileUrl;
-        sizeFormatted = res.file.sizeFormatted;
+      } else if (newCourseNoteText.trim()) {
+        uploadedItems.push({
+          id: `c_note_${Date.now()}`,
+          title: newCourseNoteTitle.trim() || "Course Study Note",
+          content: newCourseNoteText.trim(),
+          uploadedAt: new Date().toLocaleDateString("en-IN", { month: "short", day: "numeric" }),
+        });
       }
 
-      const item: CourseNoteItem = {
-        id: `c_note_${Date.now()}`,
-        title:
-          newCourseNoteTitle.trim() ||
-          (file ? file.name.replace(/\.[^/.]+$/, "").replace(/[_-]+/g, " ") : "Course Study Note"),
-        url: fileUrl || undefined,
-        fileName: file?.name || undefined,
-        content: textContent || undefined,
-        sizeFormatted: sizeFormatted || undefined,
-        uploadedAt: new Date().toLocaleDateString("en-IN", { month: "short", day: "numeric" }),
-      };
-
-      if (targetCourseId && selectedCourseForManage) {
-        const nextNotes = [...(selectedCourseForManage.notes || []), item];
-        const updRes = await academyApi.updateCourse(targetCourseId, { notes: nextNotes });
-        if (updRes.success && updRes.course) {
-          setCoursesList((prev) => prev.map((c) => (c.id === targetCourseId ? updRes.course! : c)));
-          setSelectedCourseForManage(updRes.course);
+      if (uploadedItems.length > 0) {
+        if (targetCourseId && selectedCourseForManage) {
+          const nextNotes = [...(selectedCourseForManage.notes || []), ...uploadedItems];
+          const updRes = await academyApi.updateCourse(targetCourseId, { notes: nextNotes });
+          if (updRes.success && updRes.course) {
+            setCoursesList((prev) => prev.map((c) => (c.id === targetCourseId ? updRes.course! : c)));
+            setSelectedCourseForManage(updRes.course);
+          }
+        } else {
+          setNewCourseNotes((prev) => [...prev, ...uploadedItems]);
         }
-      } else {
-        setNewCourseNotes((prev) => [...prev, item]);
       }
       setNewCourseNoteTitle("");
       setNewCourseNoteText("");
@@ -2527,19 +2577,37 @@ export function TeacherDashboardView({
                           </span>
                           <h3 className="text-sm font-bold text-zinc-900 dark:text-white">{batch.title}</h3>
                           <p className="text-xs text-zinc-500">{batch.schedule}</p>
-                          <div className="text-xs font-mono font-semibold text-zinc-700 dark:text-zinc-300">
-                            {batch.seatsLeft || "Active Cohort"}
+                          <div className="flex items-center justify-between text-xs font-mono font-semibold text-zinc-700 dark:text-zinc-300">
+                            <span>{batch.seatsLeft || "Active Cohort"}</span>
+                            <span className="text-amber-600 dark:text-amber-400 font-black">
+                              {batch.price === 0 ? "Free Entry" : `₹${batch.price}`}
+                            </span>
                           </div>
                         </div>
-                        <button
-                          onClick={() => {
-                            setSelectedBatchForClass(batch.title);
-                            setShowLiveClassModal(true);
-                          }}
-                          className="w-full py-2 rounded-xl bg-amber-500 hover:bg-black hover:text-white text-black font-extrabold text-xs transition-all cursor-pointer shadow-xs"
-                        >
-                          Enter Classroom Studio
-                        </button>
+                        <div className="flex items-center gap-2">
+                          <button
+                            onClick={() => {
+                              setSelectedBatchForClass(batch.title);
+                              setShowLiveClassModal(true);
+                            }}
+                            className="flex-1 py-2 rounded-xl bg-amber-500 hover:bg-black hover:text-white text-black font-extrabold text-xs transition-all cursor-pointer shadow-xs"
+                          >
+                            Enter Classroom
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEditingBatchFee({
+                                batch,
+                                price: String(batch.price ?? 0),
+                                originalPrice: String(batch.originalPrice ?? batch.price ?? 0),
+                              })
+                            }
+                            className="px-3 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 hover:border-amber-500 text-xs font-bold cursor-pointer shrink-0"
+                          >
+                            Adjust Fee
+                          </button>
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -4499,8 +4567,23 @@ export function TeacherDashboardView({
                         </span>
                         <h4 className="text-base font-bold">{b.title}</h4>
                         <p className="text-xs text-zinc-500 font-mono">{b.schedule}</p>
-                        <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between text-xs">
-                          <span className="text-zinc-400">{b.seatsLeft}</span>
+                        <div className="text-xs font-mono font-bold text-amber-600 dark:text-amber-400">
+                          Entry Fee: {b.price === 0 ? "Free Entry" : `₹${b.price}`}
+                        </div>
+                        <div className="pt-2 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between gap-2 text-xs">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setEditingBatchFee({
+                                batch: b,
+                                price: String(b.price ?? 0),
+                                originalPrice: String(b.originalPrice ?? b.price ?? 0),
+                              })
+                            }
+                            className="text-zinc-600 dark:text-zinc-300 hover:text-amber-500 font-bold cursor-pointer"
+                          >
+                            Adjust Fee
+                          </button>
                           <button
                             onClick={() => {
                               setSelectedBatchForClass(b.title);
@@ -5756,9 +5839,10 @@ export function TeacherDashboardView({
                   <input
                     ref={courseVideoInputRef}
                     type="file"
+                    multiple
                     accept="video/*,.mp4,.webm,.mov,.mkv"
                     className="hidden"
-                    onChange={(e) => handleUploadCourseVideo(e.target.files?.[0] || null)}
+                    onChange={(e) => handleUploadCourseVideo(e.target.files)}
                   />
                   <button
                     type="button"
@@ -5767,7 +5851,7 @@ export function TeacherDashboardView({
                     className="px-3 py-2 rounded-xl bg-amber-500 hover:bg-black hover:text-white disabled:opacity-50 text-black font-bold text-xs cursor-pointer flex items-center gap-1.5 shrink-0"
                   >
                     <Video className="w-3.5 h-3.5" />
-                    <span>{isUploadingCourseMedia ? "Uploading..." : "Upload Video"}</span>
+                    <span>{isUploadingCourseMedia ? "Uploading..." : "Upload Video(s)"}</span>
                   </button>
                 </div>
                 {newCourseVideos.length > 0 && (
@@ -5806,9 +5890,10 @@ export function TeacherDashboardView({
                   <input
                     ref={courseNoteInputRef}
                     type="file"
+                    multiple
                     accept=".pdf,application/pdf,.doc,.docx,.txt,.md"
                     className="hidden"
-                    onChange={(e) => handleUploadCourseNote(e.target.files?.[0] || null)}
+                    onChange={(e) => handleUploadCourseNote(e.target.files)}
                   />
                   <button
                     type="button"
@@ -5817,7 +5902,7 @@ export function TeacherDashboardView({
                     className="px-3 py-2 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-black hover:bg-amber-500 hover:text-black disabled:opacity-50 font-bold text-xs cursor-pointer flex items-center gap-1.5 shrink-0"
                   >
                     <Upload className="w-3.5 h-3.5" />
-                    <span>Upload PDF Notes</span>
+                    <span>Upload PDF Note(s)</span>
                   </button>
                 </div>
                 {newCourseNotes.length > 0 && (
@@ -5894,21 +5979,23 @@ export function TeacherDashboardView({
             <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-3">
               <div className="text-xs font-bold text-zinc-900 dark:text-white flex items-center justify-between">
                 <span>Lecture Videos ({selectedCourseForManage.videos?.length || 0})</span>
+                <span className="text-[10px] font-mono text-zinc-400 font-normal">Select 1 or multiple videos • Unlimited</span>
               </div>
               <div className="flex gap-2">
                 <input
                   type="text"
                   value={newCourseVideoTitle}
                   onChange={(e) => setNewCourseVideoTitle(e.target.value)}
-                  placeholder="Lesson / Video Title"
+                  placeholder="Lesson / Video Title (optional)"
                   className="flex-1 p-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-xs"
                 />
                 <input
                   ref={manageVideoInputRef}
                   type="file"
+                  multiple
                   accept="video/*,.mp4,.webm,.mov,.mkv"
                   className="hidden"
-                  onChange={(e) => handleUploadCourseVideo(e.target.files?.[0] || null, selectedCourseForManage.id)}
+                  onChange={(e) => handleUploadCourseVideo(e.target.files, selectedCourseForManage.id)}
                 />
                 <button
                   type="button"
@@ -5917,7 +6004,7 @@ export function TeacherDashboardView({
                   className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-black hover:text-white disabled:opacity-50 text-black font-bold text-xs cursor-pointer flex items-center gap-1.5"
                 >
                   <Video className="w-3.5 h-3.5" />
-                  <span>{isUploadingCourseMedia ? "Uploading..." : "Upload Video"}</span>
+                  <span>{isUploadingCourseMedia ? "Uploading..." : "+ Add Video(s)"}</span>
                 </button>
               </div>
               {(selectedCourseForManage.videos || []).map((v) => (
@@ -5946,23 +6033,25 @@ export function TeacherDashboardView({
 
             {/* Add Notes */}
             <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 space-y-3">
-              <div className="text-xs font-bold text-zinc-900 dark:text-white">
-                Course Study Notes ({selectedCourseForManage.notes?.length || 0})
+              <div className="text-xs font-bold text-zinc-900 dark:text-white flex items-center justify-between">
+                <span>Course Study Notes ({selectedCourseForManage.notes?.length || 0})</span>
+                <span className="text-[10px] font-mono text-zinc-400 font-normal">Select 1 or multiple PDFs • Unlimited</span>
               </div>
               <div className="flex gap-2">
                 <input
                   type="text"
                   value={newCourseNoteTitle}
                   onChange={(e) => setNewCourseNoteTitle(e.target.value)}
-                  placeholder="Note / Handout Title"
+                  placeholder="Note / Handout Title (optional)"
                   className="flex-1 p-2.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-xs"
                 />
                 <input
                   ref={manageNoteInputRef}
                   type="file"
+                  multiple
                   accept=".pdf,application/pdf,.doc,.docx,.txt,.md"
                   className="hidden"
-                  onChange={(e) => handleUploadCourseNote(e.target.files?.[0] || null, selectedCourseForManage.id)}
+                  onChange={(e) => handleUploadCourseNote(e.target.files, selectedCourseForManage.id)}
                 />
                 <button
                   type="button"
@@ -5971,7 +6060,7 @@ export function TeacherDashboardView({
                   className="px-4 py-2 rounded-xl bg-zinc-900 dark:bg-white text-white dark:text-black hover:bg-amber-500 hover:text-black disabled:opacity-50 font-bold text-xs cursor-pointer flex items-center gap-1.5"
                 >
                   <Upload className="w-3.5 h-3.5" />
-                  <span>Upload PDF Notes</span>
+                  <span>+ Add PDF Note(s)</span>
                 </button>
               </div>
               {(selectedCourseForManage.notes || []).map((n) => (
@@ -6288,6 +6377,61 @@ export function TeacherDashboardView({
               <button type="submit" className="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-black hover:text-white text-black font-extrabold text-xs uppercase cursor-pointer">
                 Publish Material
               </button>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* ADJUST BATCH ENTRY FEE MODAL */}
+      {editingBatchFee && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-white dark:bg-zinc-900 rounded-3xl p-6 border border-zinc-200 dark:border-zinc-800 shadow-2xl relative space-y-4">
+            <button onClick={() => setEditingBatchFee(null)} className="absolute top-4 right-4 text-zinc-400 hover:text-black dark:hover:text-white cursor-pointer">
+              <X className="w-5 h-5" />
+            </button>
+            <div>
+              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded-full bg-amber-500 text-black uppercase">Batch Fee Control</span>
+              <h3 className="text-lg font-bold mt-1">Adjust Batch Entry Fee</h3>
+              <p className="text-xs text-zinc-500">{editingBatchFee.batch.title}</p>
+            </div>
+            <form onSubmit={handleSaveBatchFee} className="space-y-3">
+              <div>
+                <label className="text-xs font-bold block mb-1">Entry Fee (₹) — set 0 for Free</label>
+                <input
+                  type="number"
+                  min={0}
+                  required
+                  value={editingBatchFee.price}
+                  onChange={(e) => setEditingBatchFee((prev) => (prev ? { ...prev, price: e.target.value } : null))}
+                  className="w-full p-3 rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs font-mono font-bold"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold block mb-1">Original MRP (₹)</label>
+                <input
+                  type="number"
+                  min={0}
+                  value={editingBatchFee.originalPrice}
+                  onChange={(e) => setEditingBatchFee((prev) => (prev ? { ...prev, originalPrice: e.target.value } : null))}
+                  className="w-full p-3 rounded-xl bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-xs font-mono"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingBatchFee(null)}
+                  className="px-4 py-2 rounded-xl border border-zinc-200 dark:border-zinc-700 text-xs font-bold cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingBatchFee}
+                  className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-black hover:text-white text-black font-extrabold text-xs cursor-pointer"
+                >
+                  {isSavingBatchFee ? "Saving..." : "Save Entry Fee"}
+                </button>
+              </div>
             </form>
           </div>
         </div>

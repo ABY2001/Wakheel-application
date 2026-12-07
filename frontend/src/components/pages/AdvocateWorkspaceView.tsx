@@ -16,6 +16,7 @@ import { CasePreparationView } from "@/components/advocate/CasePreparationView";
 import { ContractIntelligenceView } from "@/components/advocate/ContractIntelligenceView";
 import { AutonomousAgentsView } from "@/components/advocate/AutonomousAgentsView";
 import ChamberKnowledgeBaseView from "@/components/advocate/ChamberKnowledgeBaseView";
+import PoliticsCourtsNewsFeed from "@/components/news/PoliticsCourtsNewsFeed";
 import { BrandLogo } from "@/components/BrandLogo";
 import { ElectronicConsentView } from "@/components/advocate/ElectronicConsentView";
 import { ERPDashboardView } from "@/components/advocate/ERPDashboardView";
@@ -1898,7 +1899,8 @@ export function AdvocateWorkspaceView() {
 
               {/* SEGMENT 3: News Updates & Live Causelist Radar */}
               {researchSegment === "news-updates" && (
-                <div className="space-y-4">
+                <div className="space-y-6">
+                  <PoliticsCourtsNewsFeed />
                   <CourtCauselistRadarView
                     advocateName={displayFullName}
                     barCouncilNumber={(advocateProfile as any)?.enrollmentNumber || ""}

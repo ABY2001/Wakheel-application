@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
+import PoliticsCourtsNewsFeed from "@/components/news/PoliticsCourtsNewsFeed";
 import {
   GraduationCap,
   BookOpen,
@@ -44,6 +45,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Globe,
+  Newspaper,
   Bookmark,
   CheckCircle2,
   Volume2,
@@ -197,7 +199,8 @@ export type StudentNavSection =
   | "bare_acts"
   | "analytics"
   | "internships"
-  | "schedule";
+  | "schedule"
+  | "news";
 
 export function StudentDashboardView({
   initialSection = "home",
@@ -208,6 +211,7 @@ export function StudentDashboardView({
   const [activeSection, setActiveSection] = useState<StudentNavSection>(initialSection);
   const [activeExamFilter, setActiveExamFilter] = useState("For You");
   const [searchQuery, setSearchQuery] = useState("");
+  const [sidebarNavSearch, setSidebarNavSearch] = useState("");
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [isSidebarExpanded, setIsSidebarExpanded] = useState<boolean>(true); // Expanded by default so all 17 items are visible matching Wakheel
   const [activeLearnCourseId, setActiveLearnCourseId] = useState<string>("ai_legal_tech");
@@ -3108,7 +3112,16 @@ export function StudentDashboardView({
     { id: "projects" as StudentNavSection, label: "Projects", icon: TrendingUp },
     { id: "three_d_lab" as StudentNavSection, label: "3D Lab", icon: FlaskConical },
     { id: "bookmarks" as StudentNavSection, label: "Bookmarks", icon: Bookmark },
+    { id: "news" as StudentNavSection, label: "News Feed", icon: Newspaper, badge: "Live AI" },
   ];
+
+  const filteredStudentNavItems = sidebarNavSearch.trim()
+    ? studentNavItems.filter(
+        (item) =>
+          item.label.toLowerCase().includes(sidebarNavSearch.trim().toLowerCase()) ||
+          (item.badge && item.badge.toLowerCase().includes(sidebarNavSearch.trim().toLowerCase()))
+      )
+    : studentNavItems;
 
   const isNavActive = (id: string) => {
     if (activeSection === id) return true;
@@ -3975,9 +3988,32 @@ export function StudentDashboardView({
               </button>
             </div>
 
+            {/* Left Navbar Search Bar */}
+            <div className="px-3 pb-2 shrink-0">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={sidebarNavSearch}
+                  onChange={(e) => setSidebarNavSearch(e.target.value)}
+                  placeholder="Search menu..."
+                  className="w-full pl-8 pr-7 py-1.5 rounded-xl bg-zinc-900 border border-zinc-800 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-amber-500/60"
+                />
+                {sidebarNavSearch && (
+                  <button
+                    onClick={() => setSidebarNavSearch("")}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-white cursor-pointer"
+                    aria-label="Clear menu search"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+            </div>
+
             {/* Navigation List - Smoothly scrollable with authentic Wakheel Black & Yellow styling */}
             <div className="flex-1 overflow-y-auto scrollbar-none px-3 py-1 space-y-1 min-h-0">
-              {studentNavItems.map((item) => {
+              {filteredStudentNavItems.map((item) => {
                 const Icon = item.icon;
                 const isActive = isNavActive(item.id);
                 return (
@@ -4165,8 +4201,19 @@ export function StudentDashboardView({
                 </button>
               </div>
 
+              <div className="relative mb-2">
+                <Search className="w-3.5 h-3.5 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={sidebarNavSearch}
+                  onChange={(e) => setSidebarNavSearch(e.target.value)}
+                  placeholder="Search menu..."
+                  className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-zinc-900 border border-zinc-800 text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-amber-500/60"
+                />
+              </div>
+
               <div className="space-y-1">
-                {studentNavItems.map((item) => {
+                {filteredStudentNavItems.map((item) => {
                   const Icon = item.icon;
                   const isActive = isNavActive(item.id);
                   return (
@@ -9820,6 +9867,15 @@ export function StudentDashboardView({
                 </div>
               </div>
             )}
+          </div>
+        )}
+
+        {/* ============================================================== */}
+        {/* SECTION: POLITICS & COURTS AGENTIC NEWS FEED                    */}
+        {/* ============================================================== */}
+        {activeSection === "news" && (
+          <div className="animate-in fade-in duration-150">
+            <PoliticsCourtsNewsFeed />
           </div>
         )}
 

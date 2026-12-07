@@ -28,6 +28,8 @@ import mdpGovernanceRoutes from "./routes/mdpGovernanceRoutes.js";
 import academyRoutes from "./routes/academyRoutes.js";
 import uploadRoutes from "./routes/uploadRoutes.js";
 import pdfRoutes from "./routes/pdfRoutes.js";
+import newsRoutes from "./routes/newsRoutes.js";
+import { runNewsAgentCycle } from "./services/newsAgentService.js";
 import { ROOT_UPLOAD_DIR } from "./middleware/upload.js";
 import { initWebSocketServer } from "./socket.js";
 
@@ -98,6 +100,7 @@ app.use("/api/mdp-governance", mdpGovernanceRoutes);
 app.use("/api/academy", academyRoutes);
 app.use("/api/upload", uploadRoutes);
 app.use("/api/pdf", pdfRoutes);
+app.use("/api/news", newsRoutes);
 
 // Global Error Handler
 app.use((err, req, res, next) => {
@@ -116,6 +119,17 @@ initWebSocketServer(server);
 const startServer = (portToTry) => {
   server.listen(portToTry, () => {
     console.log(`🚀 Wakheel Server running on http://localhost:${portToTry}`);
+    // Run initial Politics & Courts agentic news cycle shortly after boot, then every 15 minutes
+    setTimeout(() => {
+      runNewsAgentCycle().catch((err) =>
+        console.warn("[NewsAgent] Initial cycle failed:", err.message)
+      );
+    }, 3000);
+    setInterval(() => {
+      runNewsAgentCycle().catch((err) =>
+        console.warn("[NewsAgent] Scheduled cycle failed:", err.message)
+      );
+    }, 15 * 60 * 1000);
   });
 };
 
